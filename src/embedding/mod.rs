@@ -218,7 +218,8 @@ pub async fn generate_embeddings_batch(
 
 /// One shared-provider attempt: token-limited batching over a provider that
 /// outlives this call, so local models load once per machine instead of
-/// once per invocation.
+/// once per invocation. The budgets here are the user's own; octolib keeps
+/// requests to a hosted model within that model's limits.
 async fn embed_batches(
 	texts: Vec<String>,
 	model_string: &str,
