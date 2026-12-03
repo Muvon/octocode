@@ -422,6 +422,18 @@ mod tests {
 	}
 
 	#[test]
+	fn structural_search_instructions_match_the_shared_line_id_separator() {
+		let (_dir, server) = repo_server(&[]);
+		let tools = server.list_tool_defs();
+		let structural = tools.iter().find(|tool| tool.name == "structural_search").unwrap();
+		let expected = format!("N:hh{}content", octolib::utils::line_hash::LINE_ID_SEPARATOR);
+		let instructions = server.get_info().instructions.unwrap();
+		for description in [instructions.as_str(), structural.description.as_deref().unwrap()] {
+			assert!(description.contains(&expected), "{description}");
+		}
+	}
+
+	#[test]
 	fn the_server_info_warns_when_in_process_indexing_is_disabled() {
 		let (_dir, server) = repo_server(&[]);
 		let info = server.get_info();
@@ -729,7 +741,7 @@ mod tests {
 	}
 	#[tokio::test]
 	async fn exact_symbol_lookup_returns_the_whole_small_definition_with_octofs_ids() {
-		let definition = "export enum EffectFlags {\n  /**\n   * ReactiveEffect only\n   */\n  ALLOW_RECURSE = 1 << 7,\n  PAUSED = 1 << 8,\n  STOP = 1 << 10,\n}\n";
+		let definition = "export enum EffectFlags {\n  /**\n   * ReactiveEffect only | paused\n   */\n  ALLOW_RECURSE = 1 << 7,\n  PAUSED = 1 << 8,\n  STOP = 1 << 10,\n}\n";
 		let source = format!("{}{definition}", "\n".repeat(50));
 		let mut outputs = Vec::new();
 		for content in [source.clone(), source.replace('\n', "\r\n")] {
@@ -738,22 +750,21 @@ mod tests {
 				.structural_search(structural(json!({"language":"typescript","symbol":"EffectFlags"})))
 				.await
 				.expect("exact enum lookup");
-			for (position, line) in [
-				(51, "export enum EffectFlags {"),
-				(55, "  ALLOW_RECURSE = 1 << 7,"),
-				(56, "  PAUSED = 1 << 8,"),
-				(57, "  STOP = 1 << 10,"),
-			] {
-				let rendered = octolib::utils::line_hash::format_line(position, line);
-				assert!(output.contains(&rendered), "{rendered} missing from {output}");
-			}
 			assert!(!output.contains("source lines omitted"), "{output}");
 			let source_lines: Vec<&str> = content.lines().collect();
-			for rendered in output.lines().filter(|line| line.contains('|')) {
-				let (id, line) = rendered.split_once('|').unwrap();
-				let position: usize = id.split_once(':').unwrap().0.parse().unwrap();
+			let rendered_lines: Vec<_> = output
+				.lines()
+				.filter_map(octolib::utils::line_hash::parse_line)
+				.collect();
+			let expected: Vec<_> = definition
+				.lines()
+				.enumerate()
+				.map(|(index, line)| (index + 51, line))
+				.collect();
+			assert_eq!(rendered_lines, expected, "{output}");
+			for (position, line) in rendered_lines {
 				assert_eq!(line, source_lines[position - 1]);
-				assert_eq!(rendered, octolib::utils::line_hash::format_line(position, line));
+				assert!(output.contains(&octolib::utils::line_hash::format_line(position, line)));
 			}
 			outputs.push(output);
 		}
@@ -791,11 +802,16 @@ mod tests {
 			output.contains(&octolib::utils::line_hash::format_line(102, "}")),
 			"{output}"
 		);
-		let id_lines = output
+		let rendered_lines: Vec<_> = output
 			.lines()
-			.filter(|line| octolib::utils::line_hash::parse_line(line).is_some())
-			.count();
-		assert_eq!(id_lines, 5, "{output}");
+			.filter_map(octolib::utils::line_hash::parse_line)
+			.collect();
+		let source_lines: Vec<_> = source.lines().collect();
+		let expected: Vec<_> = [1, 2, 3, 4, 102]
+			.into_iter()
+			.map(|position| (position, source_lines[position - 1]))
+			.collect();
+		assert_eq!(rendered_lines, expected, "{output}");
 	}
 
 	#[tokio::test]
