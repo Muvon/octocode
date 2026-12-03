@@ -5015,18 +5015,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nix"
-version = "0.32.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
-dependencies = [
- "bitflags 2.13.2",
- "cfg-if",
- "cfg_aliases",
- "libc",
-]
-
-[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5325,7 +5313,7 @@ dependencies = [
  "http",
  "humantime",
  "itertools 0.15.0",
- "nix 0.31.4",
+ "nix",
  "parking_lot 0.12.5",
  "percent-encoding",
  "thiserror 2.0.21",
@@ -5409,9 +5397,9 @@ dependencies = [
 
 [[package]]
 name = "octolib"
-version = "0.57.0"
+version = "0.58.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "833cec8c5b428d8b78d14731c033c4cbf3f51c63b29fd3e7fa70493cf5c360ff"
+checksum = "abb919195b84dec77daa0874252d41f33be76431d72c153145b5cd92ffe79a01"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -5426,6 +5414,7 @@ dependencies = [
  "hex",
  "hf-hub",
  "hickory-resolver",
+ "httpdate",
  "jsonschema",
  "jsonwebtoken",
  "ort",
@@ -8732,7 +8721,7 @@ dependencies = [
  "indexmap 2.14.2",
  "libc",
  "memchr",
- "nix 0.32.0",
+ "nix",
  "typed-path",
  "windows-sys 0.61.2",
  "zeroize",
