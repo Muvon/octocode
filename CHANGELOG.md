@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.30.3] - 2026-12-05
+
+### 🔧 Improvements & Optimizations
+
+- **ci**: tune CI triggers, matrices, and concurrency `cdc07a06`
+
+### 🔄 Other Changes
+
+1 maintenance, dependency, and tooling update not listed individually.
+
 ## [0.30.2] - 2026-11-28
 
 ### 🔄 Other Changes
