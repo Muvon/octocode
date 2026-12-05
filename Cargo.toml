@@ -107,7 +107,7 @@ dotenvy = "0.15.7"
 tar = "0.4.46"
 zstd = { version = "0.14.3", default-features = false, features = ["zstdmt"] }
 
-octolib = { version = "0.58.0", default-features = false, features = ["llm", "embeddings", "reranker"] }
+octolib = { version = "0.58.3", default-features = false, features = ["llm", "embeddings", "reranker"] }
 
 # MCP SDK - official Rust implementation
 rmcp = { version = "3.8.0", features = ["server", "macros", "transport-io", "transport-streamable-http-server"] }
@@ -123,6 +123,7 @@ http-body-util = "0.1.5"  # Required for proxy HTTP body types (matches rmcp's v
 # force-push on the fork branch cannot silently flip our build.
 # Upstream PR: https://github.com/Narsil/esaxx-rs/pull/19 (unmerged).
 [dev-dependencies]
+tokio = { version = "1.54.1", features = ["test-util"] }
 tempfile = "3.27.0"
 
 [patch.crates-io]
