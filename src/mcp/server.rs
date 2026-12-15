@@ -708,7 +708,7 @@ impl McpServer {
 		`pattern` — ast-grep pattern (`$X` = one node, `$$$` = sequence), bare tree-sitter kind name (`function_item`), or literal snippet; \
 		`symbol` — find symbol DEFINITIONS by name, `*` wildcards supported (e.g. `handle_*`). An exact name (no `*`) returns the complete definition when it is up to 32 lines; longer definitions, wildcard symbols, `pattern` and `references` show a bounded preview (first 4 lines, an omitted-lines marker, last line); \
 		`references` — find all usages of a name, grouped by enclosing symbol, definition sites tagged `[def]`. \
-		\n\nEvery match carries an enclosing-symbol breadcrumb (e.g. `[impl Store › fn flush]`). Source lines render as `N:hh|content`: N is the 1-based line number, hh a hash of the whole original line including indentation. The IDs match OctoFS `view` line ids, so OctoFS edit tools can target them without another read. The `N:hh|` prefix is not code: strip it when quoting code or using a plain-text edit tool. Each page has a 16 KiB source budget; continue with the footer's `offset` rather than a bigger `max_results`. An omitted-lines marker means those lines were not shown: read exactly them with a file reader, do not re-run this search. `context` surrounds the whole matched range. \
+		\n\nEvery match carries an enclosing-symbol breadcrumb (e.g. `[impl Store › fn flush]`). Source lines render as `N:hh content`: N is the 1-based line number, hh a hash of the whole original line including indentation. The IDs match OctoFS `view` line ids, so OctoFS edit tools can target them without another read. The `N:hh ` prefix is not code: strip it when quoting code or using a plain-text edit tool. Each page has a 16 KiB source budget; continue with the footer's `offset` rather than a bigger `max_results`. An omitted-lines marker means those lines were not shown: read exactly them with a file reader, do not re-run this search. `context` surrounds the whole matched range. \
 		Refine with: `inside` (only matches inside a kind/pattern), `has` (only matches containing a kind/pattern), \
 		`constraints` (regex per metavariable, e.g. {\"NAME\": \"^handle_\"}), `offset` (pagination). \
 		\n\nCommon LLM traps to avoid: \
@@ -1145,7 +1145,7 @@ impl ServerHandler for McpServer {
 				Implementation::new("octocode-mcp", env!("CARGO_PKG_VERSION"))
 					.with_description("Semantic and structural code intelligence with an always-available code graph"),
 			)
-			.with_instructions(format!("{instructions} Structural-search source lines are `N:hh|content`, with IDs matching OctoFS `view` line ids; the `N:hh|` prefix is not code. Only exact-name `symbol` lookups show complete definitions, up to 32 lines; wildcard symbols, `pattern`, `references` and longer definitions show a preview and name the omitted line range."))
+			.with_instructions(format!("{instructions} Structural-search source lines are `N:hh content`, with IDs matching OctoFS `view` line ids; the `N:hh ` prefix is not code. Only exact-name `symbol` lookups show complete definitions, up to 32 lines; wildcard symbols, `pattern`, `references` and longer definitions show a preview and name the omitted line range."))
 	}
 
 	async fn list_tools(
