@@ -246,7 +246,7 @@ mod tests {
 		let mut config = Config::default();
 		config.graphrag.enabled = true;
 		config.graphrag.use_llm = true;
-		config.graphrag.llm.description_model = "minimax:MiniMax-M2".to_string();
+		config.graphrag.llm.description_model = "minimax:MiniMax-M4".to_string();
 
 		let err = validate_llm_structured_output(&config, true)
 			.expect_err("a model without JSON schema support must block indexing")
