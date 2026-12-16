@@ -497,10 +497,16 @@ type: one of feat, fix, docs, style, refactor, test, chore, perf, ci, build.
   feat = a NEW user-visible capability. fix = corrects broken behavior. refactor = rework with no user-visible change. perf = speed or memory. docs = documentation files only. test = tests only. style = formatting only. chore = maintenance, dependencies, tooling. ci = pipelines. build = build system and manifests.
   Prefer fix or refactor over feat when unsure; feat only when the capability did not exist before.
 scope: the module or area touched, short and lowercase, no spaces; empty string when none fits.
-subject: imperative mood, lowercase first word, no trailing period, at most 50 characters. Name the behavior that changed; never a vague phrase such as \"update files\".
+subject: imperative mood, lowercase first word, no trailing period, at most 50 characters. Name the main change (see Main change below); never a vague phrase such as \"update files\".
 effect: what now happens differently for a user or caller, stated only from the before/after code in the diff or from the author's description. At most two plain sentences. Empty string when the subject already says it or the diff does not show it. Never state motivation, goals or benefits the diff does not show.
 changes: one item per distinct change, only when the diff contains two or more distinct changes. Each item states a behavior or code change in at most 72 characters; never a file name, a line count, or a paraphrase of the subject. Empty array for a single-purpose change.
-breaking: one sentence describing an incompatible change to a public API, CLI, config format or data layout; empty string when none.
+breaking: one sentence, only when something outside this repository must change to keep working: a removed or renamed exported library API, HTTP endpoint, CLI flag or config key, or a file or wire format that other programs read. Types used only inside the repository, UI changes and database migrations that ship with the code are not breaking. Empty string when none.
+
+Main change:
+- First decide which one change most of the files serve: a feature added or removed, a bug fixed, a rework. The subject names that change in words a reader of the project understands, such as \"remove the CSV export from reports\".
+- A detail visible in one file (a formatting call, a renamed helper, an updated test) is never the subject when the other files change for a larger reason; it goes in changes or is left out.
+- When the diff mostly deletes (files with status D, deleted functions, fields, UI strings or translations), the change is a removal: say remove or drop and name what was removed, not what the remaining code now does.
+- type follows the main change, not the file with the most lines.
 
 Accuracy:
 - Describe only what the diff shows. Do not infer intent beyond the changed lines.
@@ -508,7 +514,7 @@ Accuracy:
 - A change to existing functionality is never presented as adding that functionality.
 - Plain text in every field: no markdown, no code fences, no headings, no emoji.";
 
-const CHUNK_SYSTEM_PROMPT: &str = "You summarise one part of a git diff that was too large to read whole. Respond with plain text only: one line per distinct change, each starting with \"- \", stating what behavior or code changed and in which file. Use \"add\" only for files with status A or for entirely new functions and types; edits inside existing code are modifications. No commit message, no headings, no markdown, no commentary.";
+const CHUNK_SYSTEM_PROMPT: &str = "You summarise one part of a git diff that was too large to read whole. Respond with plain text only: one line per distinct change, each starting with \"- \", stating what behavior or code changed and in which file. When code is deleted, say \"remove\" and name what was removed (a feature, a field, a UI text), not what the remaining code does. Use \"add\" only for files with status A or for entirely new functions and types; edits inside existing code are modifications. No commit message, no headings, no markdown, no commentary.";
 
 /// Rounds of draft, audit, redraft-with-feedback before the command gives up.
 const MAX_AUDIT_ROUNDS: usize = 2;
@@ -517,7 +523,8 @@ const COMMIT_AUDIT_RULES: &str = "The source is a git diff (or a change list com
 - describes behavior, a feature or a fix that no changed line shows;
 - says something was added, introduced or implemented although its file has status M and the diff only edits existing code;
 - names a component, option, file or symbol that appears nowhere in the diff;
-- states a motivation, benefit or effect that neither the diff nor the author's description gives.";
+- states a motivation, benefit or effect that neither the diff nor the author's description gives;
+- presents a side detail as the whole change: the subject names what one file does while most changed files serve a different change.";
 
 const DIFF_SOURCE_LABEL: &str = "Git diff:";
 const CHANGE_LIST_SOURCE_LABEL: &str = "Change list compiled from every part of a diff too large to show whole. Each part was summarised separately; merge them into one message, do not concatenate:";
