@@ -187,6 +187,31 @@ mod tests {
 	}
 
 	#[test]
+	fn changed_file_lookup_covers_root_plain_merge_and_empty_commits() {
+		let dir = repo();
+		let path = dir.path();
+		let root = git(path, &["rev-list", "--max-parents=0", "HEAD"]);
+		assert_eq!(
+			GitUtils::get_changed_files_for_commit(path, &root).unwrap(),
+			vec!["first.txt".to_string()]
+		);
+		let head = GitUtils::get_current_commit_hash(path).unwrap();
+		assert_eq!(
+			GitUtils::get_changed_files_for_commit(path, &head).unwrap(),
+			vec!["third.txt".to_string()]
+		);
+
+		git(path, &["checkout", "-q", "main"]);
+		git(path, &["merge", "-q", "--no-ff", "-m", "merge feature", "feature"]);
+		let merge = GitUtils::get_current_commit_hash(path).unwrap();
+		assert!(GitUtils::get_changed_files_for_commit(path, &merge).unwrap().is_empty());
+
+		git(path, &["commit", "-q", "--allow-empty", "-m", "empty commit"]);
+		let empty = GitUtils::get_current_commit_hash(path).unwrap();
+		assert!(GitUtils::get_changed_files_for_commit(path, &empty).unwrap().is_empty());
+	}
+
+	#[test]
 	fn a_diff_against_an_unreachable_commit_fails_instead_of_reporting_no_changes() {
 		// A last-indexed commit can stop being reachable after a rebase, squash,
 		// force-push or `git gc`. Answering "nothing changed" there makes the
