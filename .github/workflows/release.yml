@@ -45,7 +45,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Install Rust
-      uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
+      uses: muvon/ci-workflow/actions/rust-toolchain@master
       with:
         targets: ${{ matrix.target }}
 

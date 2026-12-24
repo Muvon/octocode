@@ -56,7 +56,8 @@ jobs:
         # A pull request tests on Linux only. A push adds Windows and macOS. Beta and
         # nightly run weekly and on a manual run.
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
-        rust: [1.99.1]
+        # '' installs the Rust version set in muvon/ci-workflow/actions/rust-toolchain.
+        rust: ['']
         # The JSON has no space after a colon: ": " inside an unquoted YAML value starts a mapping.
         include: ${{ fromJSON(contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && '[{"os":"ubuntu-latest","rust":"beta"},{"os":"ubuntu-latest","rust":"nightly"}]' || '[]') }}
     continue-on-error: ${{ matrix.rust == 'nightly' }}
@@ -66,7 +67,8 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Install Rust
-      uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+      id: rust
+      uses: muvon/ci-workflow/actions/rust-toolchain@master
       with:
         toolchain: ${{ matrix.rust }}
 
@@ -86,7 +88,7 @@ jobs:
         done
         ls -la "$HOME/.cargo/bin/" || true
         file "$HOME/.cargo/bin/cargo" || true
-        rustup default "${{ matrix.rust }}" || true
+        rustup default "${{ steps.rust.outputs.name }}" || true
         rustup show || true
         cargo --version
         rustc --version
