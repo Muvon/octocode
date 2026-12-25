@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.30.4] - 2026-12-25
+
+Embedding batches are not replayed after provider errors, oversized inputs are split, structural search uses shared line IDs, and commit-message change selection is improved.
+
+### 🔧 Improvements & Optimizations
+
+- **github-actions**: use shared Rust toolchain action `e0affc76`
+- **graphrag**: verify rebuilt edges and clarify reproduction `a44af39c`
+- **graphrag**: cover Rust root lookup graph parity `bc811a54`
+- **rust**: defer crate root path canonicalization `11147075`
+- **indexer**: use MiniMax-M4 in structured-output test `093a500e`
+
+### 🐛 Bug Fixes & Stability
+
+- **embedding**: avoid replaying batches after provider errors `ba85bf48`
+- **embedding**: split oversized inputs through octolib 0.62.3 `07fde428`
+- **mcp**: align structural search contracts with shared line IDs `705e45bf`
+- **commit**: improve commit message change selection `441f71bc`
+
+### 🔄 Other Changes
+
+3 maintenance, dependency, and tooling updates not listed individually.
+
 ## [0.30.3] - 2026-12-05
 
 ### 🔧 Improvements & Optimizations
