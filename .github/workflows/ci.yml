@@ -29,11 +29,12 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  SCCACHE_GHA_ENABLED: true
+  # Keep target/ and its cache small: incremental compilation artifacts and debuginfo
+  # dominate debug-build size and are useless in CI.
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
 
-# Only a push saves the Rust cache (`save-if`). A cache saved by a pull request can be
-# read by that pull request alone, and it counts against the repository's 10 GB limit,
-# where it pushes out the branch caches that every run restores.
 jobs:
   rust:
     name: Rust CI
@@ -42,7 +43,7 @@ jobs:
     with:
       feature-flags: '--all-features'
       setup-protoc: true
-      # Test and coverage run in dedicated jobs below: need ONNX static libs + sccache
+      # Test and coverage run in dedicated jobs below: need ONNX static libs
       test: false
       doc: false
       coverage: false
@@ -99,12 +100,10 @@ jobs:
         repo-token: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Cache Rust artifacts
-      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      if: matrix.rust == '' # beta and nightly change every week, so a cache would not match
+      uses: muvon/ci-workflow/actions/rust-cache@master
       with:
-        save-if: ${{ github.event_name == 'push' }}
-
-    - name: Run sccache-cache
-      uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9
+        key: test
 
     # Linux: csukuangfj ships a single bundled libonnxruntime.a — ort-sys's
     # single-file shortcut links it directly. Just point ORT_LIB_LOCATION at
@@ -126,7 +125,6 @@ jobs:
     - name: Run tests
       shell: bash
       env:
-        RUSTC_WRAPPER: sccache
         # Windows: ORT prebuilts (pyke download-binaries) are compiled with /MD
         # (dynamic CRT). Rust on MSVC defaults to /MT (static CRT) → __imp_*
         # unresolved-symbol link errors. Switch rust to dynamic CRT to match.
@@ -201,17 +199,6 @@ jobs:
         shasum -a 256 -c "$asset.sha256"
         mkdir onnxruntime
         tar -xzf "$asset" -C onnxruntime
-
-    - name: Cache cargo registry and target
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/.cargo/registry
-          ~/.cargo/git
-          target
-        key: docker-alpine-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-        restore-keys: |
-          docker-alpine-${{ matrix.target }}-cargo-
 
     - name: Build in Alpine (mirrors release pipeline)
       run: |
