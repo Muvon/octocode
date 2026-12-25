@@ -1,14 +1,15 @@
 # Getting Started with Octocode
 
-This guide will help you get up and running with Octocode quickly.
+Index a project, run your first searches, and connect an AI assistant.
 
 ## Prerequisites
 
 Before you start, make sure you have:
 
 - **Octocode installed** - See [Installation Guide](../INSTALL.md)
-- **API keys configured** - See [API Keys Setup](API_KEYS.md)
-- **Git repository** - Octocode works best with git repositories
+- **Git repository** - Indexing needs one by default. For a plain directory, use `octocode index --no-git`
+
+You don't need an API key to index and search: the default models run locally and download on first use. AI commands such as `octocode commit` and `octocode review` need a key for an LLM provider. See [API Keys Setup](API_KEYS.md).
 
 ## First Steps
 
@@ -32,8 +33,9 @@ octocode index --list-files
 - Scans all supported files in your project
 - Extracts code symbols and structure
 - Generates embeddings for semantic search
-- Builds persisted knowledge-graph enrichment when GraphRAG is enabled
-- Stores everything in local database
+- Indexes commits when you are on the default branch, so you can search git history
+- Saves a graph of how your files relate, if GraphRAG is enabled (off by default)
+- Stores everything in a local database outside your repository
 
 ### 3. Try Your First Search
 
@@ -49,7 +51,7 @@ octocode search "API documentation" --mode docs
 ### 4. Explore Multi-Query Search
 
 ```bash
-# Combine related terms for comprehensive results
+# Search for several related terms at once
 octocode search "authentication" "middleware"
 octocode search "jwt" "token" "validation"
 octocode search "database" "connection" "pool"
@@ -69,12 +71,12 @@ octocode watch &
 # 3. Search for relevant code
 octocode search "error handling patterns"
 
-# 4. Use AI-powered git workflow
+# 4. Review your staged changes (needs an LLM key)
 git add .
-octocode commit  # Generates intelligent commit message
-
-# 5. Review your changes
 octocode review --focus security
+
+# 5. Commit with a generated message (needs an LLM key)
+octocode commit
 ```
 
 ## Configuration Basics
@@ -88,7 +90,7 @@ octocode config --show
 ### Essential Configuration
 
 ```bash
-# Use faster local models (requires fastembed feature)
+# Use smaller, faster local models (needs the fastembed feature, included in default builds)
 octocode config \
   --code-embedding-model "fastembed:BAAI/bge-small-en-v1.5" \
   --text-embedding-model "fastembed:multilingual-e5-small"
@@ -98,11 +100,11 @@ octocode config \
   --code-embedding-model "voyage:voyage-code-3" \
   --text-embedding-model "voyage:voyage-3.5-lite"
 
-# Enable optional persisted GraphRAG enrichment and CLI graph commands
-# (the MCP graphrag tool's live structural graph works without this)
+# Save the file graph with the index and enable the "octocode graphrag" commands
+# (the MCP graphrag tool works without this)
 octocode config --graphrag-enabled true
 
-# Set search preferences
+# Set search limits (used only when the reranker is off; it is on by default)
 octocode config --max-results 20 --similarity-threshold 0.65
 ```
 
@@ -130,7 +132,7 @@ octocode config --max-results 20 --similarity-threshold 0.65
 3. **Use with AI assistant:**
    - Ask: "Search for authentication functions in my codebase"
    - Ask: "What are the main components in this project?"
-   - Ask: "Remember this bug fix for future reference"
+   - Ask: "Which files depend on src/auth/mod.rs?"
 
 ### With LSP Integration
 
@@ -147,9 +149,11 @@ octocode mcp --path /path/to/python/project --with-lsp "pylsp"
 ```bash
 # Understand new codebase
 octocode view "**/*.rs" --format md > project-overview.md
+
+# Save a graph overview (enable GraphRAG and run "octocode index" first)
 octocode graphrag overview --format md > architecture.md
 
-# Find similar patterns
+# Also show code for the symbols found in the results
 octocode search "error handling" --expand
 ```
 
@@ -182,7 +186,7 @@ octocode review --severity high
 # Generate API documentation
 octocode view "src/**/*.rs" --format json > api-docs.json
 
-# Create project structure overview
+# Save a graph overview (enable GraphRAG and run "octocode index" first)
 octocode graphrag overview --format md > STRUCTURE.md
 ```
 
@@ -191,18 +195,18 @@ octocode graphrag overview --format md > STRUCTURE.md
 ### Slow Indexing
 
 ```bash
-# Use faster embedding models
+# Use a smaller embedding model
 octocode config --code-embedding-model "fastembed:sentence-transformers/all-MiniLM-L6-v2"
 
-# Disable optional persisted GraphRAG enrichment
-# (the live MCP structural graph remains available)
+# Stop saving the GraphRAG file graph
+# (the MCP graphrag tool keeps working)
 octocode config --graphrag-enabled false
 ```
 
 ### Poor Search Results
 
 ```bash
-# Adjust similarity threshold
+# Adjust the similarity threshold (used only when the reranker is off; it is on by default)
 octocode config --similarity-threshold 0.4  # More results
 octocode config --similarity-threshold 0.7  # Fewer, more relevant results
 
@@ -220,7 +224,7 @@ octocode models list
 ### API Rate Limits
 
 ```bash
-# Switch to local models (requires fastembed feature)
+# Switch to local models (needs the fastembed feature, included in default builds)
 octocode config \
   --code-embedding-model "fastembed:Xenova/all-MiniLM-L6-v2" \
   --text-embedding-model "fastembed:intfloat/multilingual-e5-small"

@@ -4,7 +4,7 @@ Complete guide for integrating Octocode with AI assistants using the Model Conte
 
 ## Overview
 
-Octocode provides a built-in MCP server that enables AI assistants to interact with your codebase through semantic search, code signatures, GraphRAG, and structural pattern matching. The server supports both stdin/stdout mode (for direct AI assistant integration) and HTTP mode (for web-based integrations).
+Octocode has a built-in MCP server. Through it, your AI assistant can search code by meaning, read signatures, follow relationships between files and symbols, and match code patterns. The server runs over stdin/stdout (for direct AI assistant integration) or HTTP (for web-based integrations).
 
 **📖 For client-specific setup instructions, see [MCP Client Setup Guide](MCP_CLIENTS.md).**
 
@@ -40,7 +40,7 @@ octocode mcp --bind "0.0.0.0:8080" --path /path/to/project
 Add to your Claude Desktop configuration file:
 
 **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-**Windows**: `%APPDATA%\\Claude\\claude_desktop_config.json`
+**Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
@@ -97,7 +97,7 @@ Add to your Claude Desktop configuration file:
 
 ## Available MCP Tools
 
-Octocode provides 4 core tools for code intelligence:
+Octocode provides 4 core tools. Started with `--with-lsp`, it adds the `lsp_*` tools described in the [LSP Integration Guide](LSP_INTEGRATION.md).
 
 ### semantic_search
 
@@ -109,7 +109,7 @@ Semantic search across your codebase with multi-query support.
 - `detail_level` (string, optional) - Detail level: "signatures", "partial", "full"
 - `language` (string, optional) - Filter code results by language (rust, python, typescript, go, etc.)
 - `max_results` (integer, optional) - Maximum results to return (1-20, default: 3)
-- `threshold` (number, optional) - Similarity threshold (0.0-1.0)
+- `threshold` (number, optional) - Similarity threshold (0.0-1.0), used only when the reranker is off
 
 **Single Query Example:**
 ```json
@@ -163,15 +163,15 @@ Extract and view function signatures, class definitions, and other meaningful co
 
 ### graphrag
 
-Relationship-aware graph operations over current source. The base graph is built lazily with Tree-sitter and works when `[graphrag].enabled = false`; it needs no code index, embeddings, or LLM. Unchanged repositories reuse an in-memory graph, while repository metadata changes are detected on the next request. With in-process MCP indexing enabled, watcher events also invalidate the graph cache.
+Shows how files and symbols relate: what a file imports, what calls a function, which types extend or implement another. The graph is built from current source with Tree-sitter on the first request. It works when `[graphrag].enabled = false` and needs no code index, embeddings, or LLM. The graph stays in memory and is reused until the repository changes, which Octocode checks on the next request. With `index.mcp_index = true`, the file watcher also drops the cached graph when a file changes.
 
-The live graph contains file and symbol nodes connected by deterministic `contains`, `imports`, `calls`, `extends`, and `implements` edges. Enabling persisted GraphRAG overlays semantic file matches, descriptions, and additional file-level relationships. It does not embed or LLM-enrich symbol nodes.
+The live graph contains file and symbol nodes connected by deterministic `contains`, `imports`, `calls`, `extends`, and `implements` edges. If you enable GraphRAG, the file graph saved with the index adds search for files by meaning, file descriptions, and more file-level relationships. Symbols are never embedded or sent to an LLM.
 
 For agent use, `search` selects likely file or symbol nodes; it does not automatically traverse their edges. Follow it with `get-relationships`, then use `get-node` or `find-path` when deeper navigation is needed. Use `structural_search` separately for AST-pattern matching and `semantic_search` for meaning-based code retrieval.
 
 **Parameters:**
 - `operation` (string, required) - Operation to perform: "search", "get-node", "get-relationships", "find-path", "overview"
-- `query` (string, optional) - Search query for 'search'; deterministic name/path lookup is always available, with semantic file lookup added when persisted GraphRAG is enabled
+- `query` (string, optional) - Search query for 'search'; deterministic name/path lookup is always available, with semantic file lookup added when GraphRAG is enabled
 - `node_id` (string, optional) - Node identifier for 'get-node' and 'get-relationships': `path/to/file`, `path/to/file::symbol`, or `path/to/file::Owner::method`
 - `source_id` (string, optional) - Source node identifier for 'find-path' operation
 - `target_id` (string, optional) - Target node identifier for 'find-path' operation
@@ -294,10 +294,11 @@ Provide **exactly one** of `pattern`, `symbol`, or `references` — supplying tw
 
 To serve several repositories from one MCP endpoint, run `mcp` with `--multi`.
 It scans the immediate subdirectories of `--path` for git repositories and
-exposes the regular tool set, with every tool gaining a required `project`
+exposes the 4 core tools, with every tool gaining a required `project`
 argument (injected into the schema and description) that selects the target
-repository by its subdirectory name. This works over stdio and HTTP and
-replaces the former `mcp-proxy` command.
+repository by its subdirectory name. LSP tools are not available in this mode,
+and `--with-lsp` is ignored. This works over stdio and HTTP and replaces the
+former `mcp-proxy` command.
 
 ```bash
 # Multi-repo over stdio
@@ -313,9 +314,10 @@ repositories exist one level under it.
 
 **Features:**
 - Discovers git repositories one level under the specified directory
-- Each repository gets its own store and background watcher/indexing threads,
-  built lazily on first use and reaped when idle
-- Maps to the same per-project storage the single-repo `mcp` command uses
+- Opens a repository on its first request and closes it after 30 minutes without
+  requests; the next request opens it again
+- Watches and re-indexes repositories only when `index.mcp_index = true`
+- Uses the same per-project index as the single-repo `mcp` command
 - A single endpoint (stdio or HTTP); pick the repo per call via `project`
 
 **Configuration (stdio):**
@@ -343,9 +345,9 @@ octocode serves each request for that directory, in either mode:
 - Any other directory is served the way `--auto` would serve it: a git
   repository root as one repository, a directory with repositories one level
   under it with the `project` argument, anything else as a plain directory.
-  These handlers come from the same lazily-built, idle-reaped pool as
-  multi-repo mode, with the same per-project storage and the same
-  `index.mcp_index` / git rules. LSP tools stay with the started server.
+  As in multi-repo mode, such a directory opens on its first request and closes
+  after 30 minutes without requests, with the same per-project storage and the
+  same `index.mcp_index` / git rules. LSP tools stay with the started server.
 - `tools/list` for a session is marked `cacheScope: private` (2026-07-28), so
   the client keeps one list per session.
 
@@ -463,43 +465,76 @@ octocode mcp --path /app --bind "127.0.0.1:8080"
 Any MCP-compatible client can connect to Octocode:
 
 ```python
-# Python example using MCP client library
-import mcp
+# Python example using the official MCP SDK (pip install mcp)
+import asyncio
 
-client = mcp.Client("octocode", ["mcp", "--path", "/path/to/project"])
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
-# Use semantic search
-result = await client.call_tool("semantic_search", {
-    "query": "authentication functions",
-    "mode": "code"
-})
+
+async def main():
+    server = StdioServerParameters(command="octocode", args=["mcp", "--path", "/path/to/project"])
+    async with stdio_client(server) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+
+            # Use semantic search
+            result = await session.call_tool("semantic_search", {
+                "query": "authentication functions",
+                "mode": "code"
+            })
+            print(result)
+
+
+asyncio.run(main())
 ```
 
 ### HTTP API Integration
 
-When using HTTP mode, you can integrate with web applications:
+In HTTP mode, server-side code such as a Node.js backend can call the tools. Code running in a browser cannot, because the server sends no CORS headers:
 
 ```javascript
 // JavaScript example
-const response = await fetch('http://localhost:8080', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    jsonrpc: "2.0",
-    id: 1,
-    method: "tools/call",
-    params: {
-      name: "semantic_search",
-      arguments: {
-        query: ["authentication", "middleware"],
-        mode: "code",
-        max_results: 5
-      }
+const url = 'http://localhost:8080';
+const headers = {
+  'Content-Type': 'application/json',
+  'Accept': 'application/json, text/event-stream'
+};
+const post = (body) => fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+
+// Open a session: its ID comes back in a header, and every later request sends it
+const init = await post({
+  jsonrpc: "2.0",
+  id: 0,
+  method: "initialize",
+  params: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "my-app", version: "<version>" }
+  }
+});
+headers['Mcp-Session-Id'] = init.headers.get('mcp-session-id');
+await post({ jsonrpc: "2.0", method: "notifications/initialized" });
+
+const response = await post({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "tools/call",
+  params: {
+    name: "semantic_search",
+    arguments: {
+      query: ["authentication", "middleware"],
+      mode: "code",
+      max_results: 5
     }
-  })
+  }
 });
 
-const results = await response.json();
+// The reply is a server-sent event stream: take the JSON from its data lines
+const results = (await response.text())
+  .split('\n')
+  .filter((line) => line.startsWith('data: {'))
+  .map((line) => JSON.parse(line.slice('data: '.length)));
 ```
 
 ## Performance Optimization
@@ -507,18 +542,18 @@ const results = await response.json();
 ### For Large Codebases
 
 ```bash
-# Optimize for large projects
-octocode mcp \
-  --path /large/project \
-  --debug
+# Build the index first, then start the server
+cd /large/project
+octocode index
+octocode mcp --path /large/project
 ```
 
 ### Memory Management
 
-Octocode automatically manages memory for large codebases:
-- Efficient vector storage with LanceDB
-- Smart caching of frequently accessed data
-- Incremental updates for changed files
+You don't need to set anything up for large codebases:
+- Vector indexes in LanceDB are compressed (`index.quantization`, on by default)
+- The `graphrag` graph is kept in memory and reused until the repository changes
+- Re-indexing processes only changed files
 
 ## Troubleshooting
 
@@ -530,8 +565,8 @@ Octocode automatically manages memory for large codebases:
 - Restart your MCP client after config changes
 
 **Tools returning errors:**
-- Ensure your project is indexed: `octocode index`
-- Check API keys are set: `echo $VOYAGE_API_KEY`
+- If `semantic_search` finds nothing, index your project: `octocode index`. The other tools need no index
+- If you use a cloud embedding provider, check that its API key is set: `echo $VOYAGE_API_KEY`
 - Verify the project path in MCP config matches your indexed project
 
 **Permission errors:**
@@ -546,7 +581,7 @@ Enable debug logging to troubleshoot issues:
 octocode mcp --path /your/project --debug
 ```
 
-This logs all MCP requests and responses to help diagnose problems.
+This writes debug-level logs to a file. In the project directory, read them with `octocode logs`, or follow them live with `octocode logs --follow`.
 
 ### MCP Server Not Starting
 
@@ -560,7 +595,7 @@ This logs all MCP requests and responses to help diagnose problems.
 1. **Check configuration**: Verify Claude Desktop config syntax
 2. **Check paths**: Ensure absolute paths in configuration
 3. **Restart assistant**: Restart Claude Desktop after config changes
-4. **Check logs**: Use `--debug` flag to see detailed logs
+4. **Check logs**: Start the server with `--debug`, then run `octocode logs` in the project directory
 
 ### LSP Integration Issues
 
@@ -572,7 +607,7 @@ This logs all MCP requests and responses to help diagnose problems.
 ### Performance Issues
 
 1. **Limit search results**: Use smaller `max_results` values
-2. **Increase thresholds**: Use higher similarity thresholds
+2. **Rerank fewer candidates**: Lower `top_k_candidates` in `[search.reranker]` (default: 50)
 3. **Optimize indexing**: Use faster embedding models
 4. **Monitor resources**: Check CPU and memory usage
 

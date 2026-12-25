@@ -101,6 +101,8 @@ full MCP had timed out, so full-project graph parity is not claimed.
 
 ### Typical Performance Characteristics
 
+These are rough estimates, not results of a benchmark in this repository.
+
 | Metric | Small Project (<1k files) | Medium Project (1k-10k files) | Large Project (10k+ files) |
 |--------|---------------------------|-------------------------------|----------------------------|
 | **Indexing Speed** | 500+ files/second | 200-400 files/second | 100-200 files/second |
@@ -123,16 +125,15 @@ full MCP had timed out, so full-project graph parity is not claimed.
 **New Feature**: Automatic vector index optimization based on dataset characteristics.
 
 **How it works**:
-- **Smart Index Creation**: Skips indexing for small datasets (< 1K rows) where brute force is faster
-- **Optimal Parameters**: Automatically calculates partitions and search parameters from the row count
-- **Growth-Aware**: Recreates indexes with better parameters as datasets grow
+- **Index Creation**: Creates no vector index for small datasets (< 1K rows), where brute force is faster
+- **Index Parameters**: Calculates the number of partitions from the row count
+- **Growth**: An existing index keeps its parameters as the dataset grows. To recalculate them, run `octocode clear`, then `octocode index`
 - **Consistent Distance**: Always uses Cosine distance for semantic similarity
 
 **Performance Impact**:
 - **Small datasets (< 1K rows)**: Brute force search (fastest)
-- **Medium datasets (1K-100K rows)**: IVF_RQ (32x compression) or IVF_HNSW_SQ (4x), chosen by `index.quantization`
-- **Large datasets (> 100K rows)**: Growth-aware optimization with enhanced recall
-- **Search queries**: LanceDB auto-tunes IVF_HNSW_SQ search; `ef` is the only tunable parameter
+- **Larger datasets (1K rows and more)**: IVF_RQ (32x compression) or IVF_HNSW_SQ (4x), chosen by `index.quantization`. The number of partitions is the square root of the row count, or one per 1,048,576 rows above that size, and always between 2 and 1024
+- **Search queries**: LanceDB uses its own search defaults; Octocode has no setting for them
 
 **Technical Details**:
 ```rust
@@ -153,12 +154,12 @@ table.create_index(&[column_name], Index::IvfRq(builder)).execute().await?;
 **Solution**:
 - Replaced O(n) tree traversal with O(1) targeted file system checks
 - Added thread-safe caching using `OnceLock<RwLock<HashMap>>`
-- Now checks only common directories: src, lib, tests, docs, target, etc.
+- Now checks only the project root and 14 common directories in it, such as src, lib, tests, docs and target
 
 **Performance Impact**:
 - **Before**: Could take minutes for large codebases
-- **After**: Instant startup, 100x-1000x improvement
-- **Compatibility**: 100% backward compatible with all .gitignore and .noindex functionality
+- **After**: A fixed number of file checks, whatever the size of the codebase
+- **Limitation**: If the only `.noindex` files are in other directories, they are not found
 
 **Technical Details**:
 ```rust
@@ -183,8 +184,11 @@ for subdir in &common_paths {
 octocode config \
   --code-embedding-model "fastembed:BAAI/bge-small-en-v1.5" \
   --text-embedding-model "fastembed:multilingual-e5-small"
+```
 
-# Optimized configuration
+The same in `config.toml`:
+
+```toml
 [embedding]
 code_model = "fastembed:BAAI/bge-small-en-v1.5"  # 384 dim, fast
 text_model = "fastembed:multilingual-e5-small"   # 384 dim, multilingual
@@ -197,8 +201,11 @@ text_model = "fastembed:multilingual-e5-small"   # 384 dim, multilingual
 octocode config \
   --code-embedding-model "voyage:voyage-code-3" \
   --text-embedding-model "voyage:voyage-3.5-lite"
+```
 
-# Alternative: Jina models
+Or Jina models, in `config.toml`:
+
+```toml
 [embedding]
 code_model = "jina:jina-embeddings-v4"
 text_model = "jina:jina-embeddings-v3"
@@ -206,12 +213,14 @@ text_model = "jina:jina-embeddings-v3"
 
 **Note**: FastEmbed models require the `fastembed` feature flag. Cloud models (voyage, jina, google) work with `--no-default-features`.
 
+In the settings below, `chunk_size` affects text and documentation files, not code. `max_results` and `similarity_threshold` take effect only when the reranker is off; with the reranker on (the default), `final_top_k` in `[search.reranker]` limits the results.
+
 #### Speed-Optimized Settings
 ```toml
 [index]
 chunk_size = 1000                # Smaller chunks process faster
 embeddings_batch_size = 64       # Larger batches for efficiency
-quantization = true              # RaBitQ 32x compression (faster than IVF_HNSW_SQ)
+quantization = true              # RaBitQ 32x compression (IVF_HNSW_SQ: 4x)
 contextual_descriptions = false  # Disable for faster indexing
 
 [search]
@@ -236,13 +245,12 @@ similarity_threshold = 0.3       # Lower threshold = more results
 ### 3. Vector Database Optimization
 
 #### Automatic Optimization (Default)
-Octocode automatically optimizes vector indexes based on your dataset size and characteristics. **No configuration required.**
+Octocode chooses vector index parameters from the number of rows. **No configuration required.**
 
 **What happens automatically**:
 - Small datasets (< 1K rows): Uses brute force search (fastest)
-- Medium datasets (1K-100K rows): Creates optimized IVF_RQ or IVF_HNSW_SQ indexes
-- Large datasets (> 100K rows): Recreates indexes at growth milestones
-- Search parameters: Automatically calculated for best recall/latency balance
+- Larger datasets (1K rows and more): Creates an IVF_RQ or IVF_HNSW_SQ index once and keeps it as the dataset grows
+- Search parameters: LanceDB uses its own defaults
 
 #### Manual Tuning (Advanced)
 For specific use cases, you can influence performance through configuration:
@@ -254,7 +262,7 @@ similarity_threshold = 0.65      # Higher threshold = fewer, more relevant resul
 
 [index]
 embeddings_batch_size = 16       # Batch size for embedding generation
-flush_frequency = 2              # How often to flush to disk
+flush_frequency = 2              # Save to disk after this many batches
 ```
 
 **Note**: Vector index parameters (partitions, index type, etc.) are automatically calculated and cannot be manually configured.
@@ -284,24 +292,24 @@ max_results = 30                 # Reduce for lower memory usage
 # Use local models when possible
 octocode config --code-embedding-model "fastembed:sentence-transformers/all-MiniLM-L6-v2"
 
-# Batch operations
-octocode clear && octocode index  # Index all at once vs incremental
+# Embed only what changed; "octocode clear" makes the next run embed everything again
+octocode index
 ```
 
 #### API Rate Limiting & LLM Batching
 ```toml
-[embedding]
+[index]
 # Adjust batch sizes for API limits
 embeddings_batch_size = 16       # Smaller batches for cloud APIs
 
 [graphrag.llm]
-# Optimize optional persisted GraphRAG enrichment costs and rate limits
+# Fewer LLM calls for GraphRAG file descriptions and relationships
 ai_batch_size = 8               # Process multiple files per AI call
 max_batch_tokens = 16384        # Stay within model context limits
 fallback_to_individual = true   # Reliability if batch processing fails
 ```
 
-**LLM Cost Optimization**: The `ai_batch_size` parameter significantly reduces API costs by processing multiple files in a single request. With the default value of 8, you get ~87% fewer API calls compared to individual processing. Increase for more savings, decrease if hitting rate limits.
+**LLM Cost Optimization**: `ai_batch_size` sets how many files go into one request. With the default of 8, a full batch takes one API call instead of eight, about 87% fewer. Increase it for more savings, decrease it if you hit rate limits.
 
 ## Performance Monitoring
 
@@ -311,11 +319,11 @@ fallback_to_individual = true   # Reliability if batch processing fails
 # Enable debug logging for performance metrics
 RUST_LOG=debug octocode index
 
-# Monitor indexing progress
-octocode clear && octocode index 2>&1 | grep -i "processed"
+# Monitor indexing progress: print each file
+octocode index --verbose
 
-# Check database size
-ls -lh ~/.local/share/octocode/
+# Check disk use of all projects
+du -sh ~/.local/share/octocode/
 ```
 
 ### Custom Monitoring
@@ -340,9 +348,9 @@ time (octocode clear && octocode index)
 echo "Search performance:"
 time octocode search "authentication" > /dev/null
 
-# Memory usage
+# Memory usage (needs GNU time, the default on Linux)
 echo "Memory usage during search:"
-/usr/bin/time -v octocode search "database" > /dev/null 2>&1 | grep "Maximum resident"
+/usr/bin/time -v octocode search "database" 2>&1 > /dev/null | grep "Maximum resident"
 ```
 
 ## Troubleshooting Performance Issues
@@ -352,8 +360,8 @@ echo "Memory usage during search:"
 **Symptoms**: Indexing takes much longer than expected
 
 **Solutions**:
-1. **Reduce chunk size**: `chunk_size = 1000`
-2. **Use faster embedding model**: Switch to FastEmbed
+1. **Reduce chunk size**: `chunk_size = 1000` (text and documentation files only)
+2. **Use a faster embedding model**: Switch to a small FastEmbed model
 3. **Disable contextual descriptions**: `contextual_descriptions = false`
 4. **Check disk space**: Ensure sufficient free space
 5. **Monitor CPU usage**: Ensure no other heavy processes
@@ -372,13 +380,14 @@ octocode clear && octocode index
 **Symptoms**: Search queries take several seconds
 
 **Solutions**:
-1. **Raise the similarity threshold**: `similarity_threshold = 0.8` (default is 0.65)
-2. **Reduce max results**: `max_results = 10` (default is 20)
-3. **Check database corruption**: `octocode clear && octocode index`
-4. **Optimize query**: Use more specific search terms
+1. **Rerank fewer candidates**: `top_k_candidates = 20` in `[search.reranker]` (default is 50)
+2. **Raise the similarity threshold**: `similarity_threshold = 0.8` (default is 0.65; used only when the reranker is off)
+3. **Reduce max results**: `max_results = 10` (default is 20; used only when the reranker is off)
+4. **Rebuild a damaged database**: `octocode clear && octocode index`
+5. **Optimize query**: Use more specific search terms
 
 ```bash
-# Quick fix for slow search
+# Quick fix for slow search when the reranker is off
 octocode config --max-results 10
 octocode config --similarity-threshold 0.8
 ```
@@ -390,7 +399,7 @@ octocode config --similarity-threshold 0.8
 **Solutions**:
 1. **Clear old data**: `octocode clear`
 2. **Use smaller embedding models**: Switch to 384-dim models
-3. **Limit search results**: `max_results = 10` (default is 20)
+3. **Limit search results**: `max_results = 10` (default is 20; used only when the reranker is off)
 
 ```bash
 # Quick fix for memory issues
@@ -407,7 +416,7 @@ octocode config --code-embedding-model "fastembed:sentence-transformers/all-Mini
 1. **Reduce batch size**: `embeddings_batch_size = 8`
 2. **Add delays**: Use local models for development
 3. **Switch providers**: Try different cloud providers
-4. **Use local models**: Switch to FastEmbed/SentenceTransformer
+4. **Use local models**: Switch to FastEmbed or HuggingFace
 
 ```bash
 # Quick fix for rate limiting
@@ -463,7 +472,7 @@ du -sh ~/.local/share/octocode/
 | **Voyage (cloud)** | 75s | 90ms | 300MB | 9/10 |
 | **Google (cloud)** | 60s | 85ms | 280MB | 8.5/10 |
 
-**Note**: Cloud model times include API latency.
+**Note**: Cloud model times include API latency. The figures in this table are rough estimates and do not come from a benchmark in this repository. For measured retrieval quality, see [benchmark/RESULTS.md](../benchmark/RESULTS.md).
 
 ## Best Practices
 

@@ -1,16 +1,16 @@
 # Release Management Guide
 
-Complete guide to Octocode's AI-powered release management system with automatic version calculation and changelog generation.
+How `octocode release` picks the next version, writes the changelog, and creates the release commit and tag.
 
 ## Overview
 
-Octocode provides intelligent release automation that analyzes your commit history using conventional commits to determine appropriate semantic version bumps and generates structured changelogs. It supports multiple project types and integrates seamlessly with your git workflow.
+`octocode release` reads the commits since your last tag and works out the next version from their conventional commit types. It updates the version in your project files, adds a changelog entry, then commits and tags. You push the result yourself. An LLM writes only the headline of the changelog entry.
 
 ## Key Features
 
 - **Deterministic Version Calculation**: Derives the semantic version bump from conventional commit types
 - **Automatic Changelog**: Generates structured changelogs from commit messages
-- **Multi-Project Support**: Works with Rust, Node.js, PHP, Go, and Python projects
+- **Multi-Project Support**: Works with Rust, Node.js, PHP, Go, and Python projects, Chrome extensions, and projects with a plain version file
 - **Git Integration**: Creates release commits and annotated tags automatically
 - **Dry Run Mode**: Preview changes before execution
 - **Conventional Commits**: Supports conventional commit format for precise version calculation
@@ -37,7 +37,7 @@ git push origin main --tags
 octocode release --yes
 
 # Force a specific version (bypasses the conventional-commit bump)
-octocode release --force-version "2.0.0"
+octocode release --force-version "<version>"
 
 # Use custom changelog file
 octocode release --changelog "HISTORY.md"
@@ -45,16 +45,19 @@ octocode release --changelog "HISTORY.md"
 
 ## Supported Project Types
 
+The lock file is refreshed with the project's own tool (`cargo`, `npm` or `yarn`, `composer`, `go`, `uv`), so that tool must be installed. If it fails, the release stops before the commit, with the new version already written to the project files. If the project has a `server.json` or an `Info.plist`, its version is updated too.
+
 ### Rust Projects (Cargo.toml)
 
 ```toml
 [package]
 name = "my-project"
-version = "0.1.0"  # Updated automatically
+version = "<version>"  # Updated automatically
 ```
 
 **Files updated:**
 - `Cargo.toml` - Package version
+- `Cargo.lock` - Refreshed via `cargo check`
 - `CHANGELOG.md` - Release notes
 
 ### Node.js Projects (package.json)
@@ -62,12 +65,13 @@ version = "0.1.0"  # Updated automatically
 ```json
 {
   "name": "my-project",
-  "version": "0.1.0"
+  "version": "<version>"
 }
 ```
 
 **Files updated:**
 - `package.json` - Package version
+- `package-lock.json` - Refreshed via `npm install --package-lock-only`. With a `yarn.lock`, `yarn install --frozen-lockfile` checks it instead and leaves it unchanged
 - `CHANGELOG.md` - Release notes
 
 ### PHP Projects (composer.json)
@@ -75,12 +79,13 @@ version = "0.1.0"  # Updated automatically
 ```json
 {
   "name": "vendor/my-project",
-  "version": "0.1.0"
+  "version": "<version>"
 }
 ```
 
 **Files updated:**
 - `composer.json` - Package version
+- `composer.lock` - Refreshed via `composer update --lock`
 - `CHANGELOG.md` - Release notes
 
 ### Go Projects (go.mod)
@@ -88,11 +93,12 @@ version = "0.1.0"  # Updated automatically
 ```go
 module github.com/user/my-project
 
-go 1.21
+go <version>
 ```
 
 **Files updated:**
 - `VERSION` file - Version string
+- `go.mod` and `go.sum` - Refreshed via `go mod tidy`
 - `CHANGELOG.md` - Release notes
 
 **Note**: Go projects use a `VERSION` file since `go.mod` doesn't contain version information.
@@ -102,7 +108,7 @@ go 1.21
 ```toml
 [project]
 name = "my-project"
-version = "0.1.0"
+version = "<version>"
 ```
 
 The `version` key under `[project]` or `[tool.poetry]` is updated in place; formatting is preserved.
@@ -142,7 +148,7 @@ It is used only when none of the manifests above is present; `VERSION` wins over
 
 ### 1. Project Detection
 
-Octocode automatically detects your project type by scanning for:
+Octocode detects your project type from these files in the project root. The first match in this order wins:
 - `Cargo.toml` → Rust project
 - `package.json` → Node.js project
 - `composer.json` → PHP project
@@ -156,7 +162,7 @@ Octocode automatically detects your project type by scanning for:
 Extracts current version from:
 - Project files (Cargo.toml, package.json, etc.)
 - Git tags (if no version in project files)
-- Defaults to 0.1.0 for new projects
+- Defaults to 0.1.0 if there is neither
 
 ### 3. Commit Analysis
 
@@ -172,13 +178,17 @@ The bump is derived deterministically from the conventional commit types since t
 - Any `feat:` bumps minor
 - Anything else bumps patch
 
+If the repository has no tag yet, the first release uses the current version without a bump.
+
 ### 5. Changelog Generation
 
 Creates structured changelog with:
-- A short LLM-written headline, rendered directly under the version/date heading, only when the release contains `feat`, `fix`, `perf` or breaking commits; it is one plain-text line of at most 24 words with no commit hashes, and is audited against the commit list: claims no commit supports, or an empty or overlong line, are rejected and redrafted, and the release aborts if they persist
+- A short LLM-written headline directly under the version/date heading: one plain-text line of at most 24 words, with no commit hashes. It appears only when the release contains `feat`, `fix`, `perf` or breaking commits
 - Categorized changes (Features, Bug Fixes, etc.) rendered from git, with exact commit hashes
 - Breaking change highlights
 - Release date
+
+The headline is audited against the commit list. If it is empty, too long, or claims something no commit supports, it is rejected and redrafted. If the problem persists, the release aborts.
 
 ### 6. File Updates and Git Operations
 
@@ -246,8 +256,8 @@ octocode release --yes
 
 ```bash
 # Force specific version (bypasses the conventional-commit bump)
-octocode release --force-version "2.0.0"
-octocode release --force-version "1.5.0-beta.1"
+octocode release --force-version "<version>"
+octocode release --force-version "<version>-beta.1"
 ```
 
 ### Changelog Options
@@ -319,7 +329,7 @@ git add .
 octocode commit  # "fix: resolve dashboard loading issue"
 
 # Create minor release
-octocode release  # AI determines minor bump (e.g., 1.0.0 → 1.1.0)
+octocode release  # feat commits give a minor bump (e.g., 1.0.0 → 1.1.0)
 ```
 
 ## Changelog Format
@@ -329,39 +339,41 @@ octocode release  # AI determines minor bump (e.g., 1.0.0 → 1.1.0)
 ```markdown
 # Changelog
 
-## [1.2.0] - 2025-01-27
+## [<version>] - <date>
 
 Adds OAuth2 authentication, user dashboards with analytics, and data export.
 
-### ✨ Features
+### 🚨 Breaking Changes
 
-- Add user dashboard with analytics
-- Implement data export functionality
-- Add OAuth2 authentication support
+- **api**: remove deprecated `/api/v1/auth` endpoint `1a2b3c4d`
+- change user profile data structure `2b3c4d5e`
 
-### 🐛 Bug Fixes
+### ✨ New Features & Enhancements
 
-- Fix dashboard loading timeout issue
-- Resolve authentication token refresh bug
-- Fix data export CSV formatting
+- **dashboard**: add user dashboard with analytics `3c4d5e6f`
+- **export**: implement data export functionality `4d5e6f7a`
+- **auth**: add OAuth2 authentication support `5e6f7a8b`
 
-### 📚 Documentation
+### 🔧 Improvements & Optimizations
 
-- Update API documentation
-- Add user guide for new dashboard
+- **auth**: refactor authentication module `6f7a8b9c`
 
-### 🔧 Maintenance
+### 🐛 Bug Fixes & Stability
 
-- Update dependencies to latest versions
-- Improve test coverage
-- Refactor authentication module
+- **dashboard**: fix dashboard loading timeout issue `7a8b9c0d`
+- **auth**: resolve authentication token refresh bug `8b9c0d1e`
+- **export**: fix data export CSV formatting `9c0d1e2f`
 
-### ⚠️ Breaking Changes
+### 📚 Documentation & Examples
 
-- Removed deprecated `/api/v1/auth` endpoint
-- Changed user profile data structure
+- **api**: update API documentation `0d1e2f3a`
+- add user guide for new dashboard `1e2f3a4b`
 
-## [1.1.0] - 2025-01-15
+### 🔄 Other Changes
+
+2 maintenance, dependency, and tooling updates not listed individually.
+
+## [<previous-version>] - <date>
 
 ...
 ```
@@ -380,6 +392,8 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # Push the release commit and tag
     steps:
       - uses: actions/checkout@v3
         with:
@@ -392,6 +406,8 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           octocode release --yes
           git push origin main --tags
 ```
@@ -403,13 +419,19 @@ release:
   stage: release
   script:
     - curl -fsSL https://raw.githubusercontent.com/muvon/octocode/master/install.sh | sh
+    - export PATH="$HOME/.local/bin:$PATH"
+    - git config user.name "release-bot"
+    - git config user.email "release-bot@example.com"
     - octocode release --yes
-    - git push origin main --tags
+    - git push "https://oauth2:${RELEASE_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" HEAD:main --tags
   only:
     - main
   variables:
+    GIT_DEPTH: 0  # Need full history for release analysis
     OPENROUTER_API_KEY: $OPENROUTER_API_KEY
 ```
+
+Set `OPENROUTER_API_KEY` and `RELEASE_TOKEN` as CI/CD variables. `RELEASE_TOKEN` is a project access token that may push to `main`.
 
 ### Manual Automation
 
@@ -452,7 +474,7 @@ The release command uses the LLM model configured in `[llm]` section:
 
 ```toml
 [llm]
-model = "openrouter:openai/gpt-4o-mini"  # Used for version calculation
+model = "openrouter:openai/gpt-4o-mini"  # Writes the changelog headline
 ```
 
 Change the model with:
@@ -464,20 +486,19 @@ octocode config --model "openrouter:openai/gpt-4o-mini"
 
 ### Version Calculation Issues
 
-**Problem**: AI suggests wrong version bump
+**Problem**: The version bump is not the one you expected
 
 **Solutions:**
 1. Use `--force-version` to override
-2. Improve commit message quality
+2. Check the types of the commits since the last tag: the bump follows from them alone
 3. Use conventional commit format consistently
-4. Try different LLM model
 
 ### Git Integration Issues
 
 **Problem**: Git operations fail
 
 **Solutions:**
-1. Ensure git repository is clean
+1. Commit or unstage other changes first: anything already staged goes into the release commit
 2. Check git credentials and permissions
 3. Verify branch permissions
 4. Check for conflicting tags
@@ -490,17 +511,16 @@ octocode config --model "openrouter:openai/gpt-4o-mini"
 1. Ensure project files exist (Cargo.toml, package.json, etc.)
 2. Run from project root directory
 3. Check file permissions
-4. Manually specify project type
+4. If your project has none of these files, add a `VERSION` file
 
 ### Changelog Generation Issues
 
 **Problem**: Changelog format is incorrect
 
 **Solutions:**
-1. Check conventional commit format
-2. Verify commit message quality
-3. Use custom changelog template
-4. Check LLM model configuration
+1. Check conventional commit format: the section of each entry follows from its commit type
+2. Verify commit message quality: entries repeat your commit subjects
+3. The layout is fixed. To change an entry by hand, do it before you push: edit the changelog, amend the release commit and recreate the tag, whose message contains the entry too
 
 ## Best Practices
 

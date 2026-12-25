@@ -1,24 +1,24 @@
 # API Keys Setup Guide
 
-Octocode requires an embedding provider and optional API keys for AI features. Default builds embed locally via FastEmbed with no key required; this guide covers every supported provider and setup method.
+You can index and search without an API key: default builds create embeddings locally with FastEmbed. You need a key for a cloud embedding provider, or for an LLM that writes commit messages, reviews code and so on. This guide shows how to set up the common providers.
 
 ## Required: Embedding Providers
 
-Octocode needs embeddings to function. You must configure at least one embedding provider.
+Octocode needs one embedding provider. The default, FastEmbed, runs locally and needs no setup. To use another one, pick it below.
 
 ### Voyage AI (Recommended)
 
-**Free tier**: 200M tokens per month
-**Best for**: High-quality embeddings with generous free tier
+**Free tier**: The first 200M tokens per account for current models such as `voyage-code-4` and `voyage-4-lite`. Older models, including `voyage-code-3` and `voyage-3.5-lite`, have no free tokens ([pricing](https://docs.voyageai.com/docs/pricing))
+**Best for**: High-quality embeddings
 
 ```bash
 # Set environment variable
 export VOYAGE_API_KEY="your-voyage-api-key"
 
-# Or configure in config file
+# Configure models
 octocode config \
-  --code-embedding-model "voyage:voyage-code-3" \
-  --text-embedding-model "voyage:voyage-3.5-lite"
+  --code-embedding-model "voyage:voyage-code-4" \
+  --text-embedding-model "voyage:voyage-4-lite"
 ```
 
 **Get API key**: [voyageai.com](https://www.voyageai.com/)
@@ -49,11 +49,11 @@ export GOOGLE_API_KEY="your-google-api-key"
 
 # Configure models
 octocode config \
-  --code-embedding-model "google:text-embedding-005" \
+  --code-embedding-model "google:gemini-embedding-001" \
   --text-embedding-model "google:gemini-embedding-001"
 ```
 
-**Get API key**: [Google AI Studio](https://makersuite.google.com/app/apikey)
+**Get API key**: [Google AI Studio](https://aistudio.google.com/apikey)
 
 ### OpenAI
 
@@ -93,27 +93,30 @@ octocode config \
 
 # HuggingFace (highest quality, requires huggingface feature)
 octocode config \
-  --code-embedding-model "huggingface:microsoft/codebert-base" \
+  --code-embedding-model "huggingface:jinaai/jina-embeddings-v2-base-code" \
   --text-embedding-model "huggingface:sentence-transformers/all-MiniLM-L6-v2"
+```
 
 **Supported Architectures:**
 - **BERT**: Standard BERT models (e.g., `sentence-transformers/all-MiniLM-L6-v2`)
-- **RoBERTa**: RoBERTa/XLM-RoBERTa models (e.g., `microsoft/codebert-base`)
+- **RoBERTa**: RoBERTa/XLM-RoBERTa models (e.g., `intfloat/multilingual-e5-base`)
 - **JinaBERT**: Jina's BERT variants (e.g., `jinaai/jina-embeddings-v2-base-code`)
+- **MPNet**: MPNet models (e.g., `sentence-transformers/all-mpnet-base-v2`)
 - **Qwen2/Qwen3**: Qwen decoder models for embeddings
+
+The model must ship safetensors weights. PyTorch `.bin` files, such as those of `microsoft/codebert-base`, do not load.
 
 **Popular Models:**
 - `sentence-transformers/all-MiniLM-L6-v2` - 384 dimensions, fast and efficient
-- `microsoft/codebert-base` - 768 dimensions, code-specialized
 - `jinaai/jina-embeddings-v2-base-code` - 768 dimensions, code-optimized
 
-**Note**: Local models require the `fastembed` or `huggingface` feature. Both are enabled in default builds; only `--no-default-features` builds are cloud-only.
+**Note**: FastEmbed and HuggingFace models require the `fastembed` or `huggingface` feature. Both are enabled in default builds; `--no-default-features` builds leave them out.
 
 ## Optional: LLM Provider
 
-For AI-powered features like commit messages, code review, and optional persisted GraphRAG descriptions. The live MCP symbol graph does not use an LLM.
+You need an LLM for commit messages, code review, `octocode diff`, `octocode explain`, and optional GraphRAG file descriptions. The MCP `graphrag` tool works without one.
 
-Octocode supports multiple LLM providers through a unified interface. Configure using `provider:model` format.
+Name the model as `provider:model`, for example `openrouter:openai/gpt-4o-mini`.
 
 ### OpenRouter (Recommended)
 
@@ -127,7 +130,7 @@ export OPENROUTER_API_KEY="your-openrouter-api-key"
 octocode config --model "openrouter:openai/gpt-4o-mini"
 
 # Or use Claude for better code understanding
-octocode config --model "openrouter:anthropic/claude-3.5-sonnet"
+octocode config --model "openrouter:anthropic/claude-sonnet-5.6"
 ```
 
 **Get API key**: [openrouter.ai](https://openrouter.ai/)
@@ -135,8 +138,8 @@ octocode config --model "openrouter:anthropic/claude-3.5-sonnet"
 **Popular models:**
 - `openrouter:openai/gpt-4o-mini` - Fast and cost-effective (current default)
 - `openrouter:openai/gpt-4o` - High quality
-- `openrouter:anthropic/claude-3.5-sonnet` - Excellent for code
-- `openrouter:google/gemini-2.0-flash-exp` - Good balance
+- `openrouter:anthropic/claude-sonnet-5.6` - Excellent for code
+- `openrouter:google/gemini-3.7-flash` - Good balance
 
 ### OpenAI
 
@@ -155,7 +158,6 @@ octocode config --model "openai:gpt-4o-mini"
 **Popular models:**
 - `openai:gpt-4o-mini` - Fast and cost-effective
 - `openai:gpt-4o` - High quality
-- `openai:gpt-4-turbo` - Balanced performance
 
 ### Anthropic
 
@@ -166,34 +168,31 @@ octocode config --model "openai:gpt-4o-mini"
 export ANTHROPIC_API_KEY="your-anthropic-api-key"
 
 # Configure model
-octocode config --model "anthropic:claude-3-5-haiku-20241022"
+octocode config --model "anthropic:claude-haiku-5-5"
 ```
 
 **Get API key**: [console.anthropic.com](https://console.anthropic.com/)
 
 **Popular models:**
-- `anthropic:claude-3-5-haiku-20241022` - Fast and cost-effective
-- `anthropic:claude-3-5-sonnet-20241022` - Excellent for code
-- `anthropic:claude-3-opus-20240229` - Highest quality
+- `anthropic:claude-haiku-5-5` - Fast and cost-effective
+- `anthropic:claude-sonnet-5-6` - Excellent for code
+- `anthropic:claude-opus-5-6` - Highest quality
 
 ### Google AI
 
 **Best for**: Integration with Google ecosystem
 
 ```bash
-# Set environment variable
-export GOOGLE_API_KEY="your-google-api-key"
+# Set environment variable (embeddings use GOOGLE_API_KEY, LLM models use this one)
+export GOOGLE_STUDIO_API_KEY="your-google-api-key"
 
 # Configure model
-octocode config --model "google:gemini-2.0-flash-exp"
+octocode config --model "google-studio:<model-id>"
 ```
 
 **Get API key**: [aistudio.google.com](https://aistudio.google.com/)
 
-**Popular models:**
-- `google:gemini-2.0-flash-exp` - Fast and experimental
-- `google:gemini-1.5-pro` - High quality
-- `google:gemini-1.5-flash` - Balanced performance
+Use the ID of any Gemini chat model that your key can access, for example `gemini-3.7-flash`.
 
 ### DeepSeek
 
@@ -204,14 +203,14 @@ octocode config --model "google:gemini-2.0-flash-exp"
 export DEEPSEEK_API_KEY="your-deepseek-api-key"
 
 # Configure model
-octocode config --model "deepseek:deepseek-chat"
+octocode config --model "deepseek:deepseek-flash"
 ```
 
 **Get API key**: [platform.deepseek.com](https://platform.deepseek.com/)
 
 **Popular models:**
-- `deepseek:deepseek-chat` - General purpose
-- `deepseek:deepseek-coder` - Code-specialized
+- `deepseek:deepseek-flash` - Lower price
+- `deepseek:deepseek-v4-pro` - Higher price
 
 ### OpenAI-Compatible Endpoints
 
@@ -257,8 +256,8 @@ capabilities are not recognized.
 ### Feature-Gated Providers
 - **FastEmbed**: Requires the `fastembed` feature
 - **HuggingFace**: Requires the `huggingface` feature
-- **Default builds**: Enable both local providers alongside every cloud provider (`default = ["fastembed", "huggingface"]`)
-- **Cloud-only builds**: `cargo build --no-default-features` drops the local providers
+- **Default builds**: Enable both local providers alongside every cloud provider (`default = ["fastembed", "huggingface", "metal"]`)
+- **Cloud-only builds**: `cargo build --no-default-features` drops FastEmbed, HuggingFace and `onnx:` models. `local:` endpoints still work
 
 ### Cross-Platform Support
 - **All platforms**: Cloud embeddings work everywhere
@@ -277,7 +276,7 @@ export OPENROUTER_API_KEY="sk-or-..."
 # Or use other providers
 export OPENAI_API_KEY="sk-..."
 export ANTHROPIC_API_KEY="sk-ant-..."
-export GOOGLE_API_KEY="..."
+export GOOGLE_STUDIO_API_KEY="..."
 export DEEPSEEK_API_KEY="..."
 
 # Reload your shell
@@ -310,7 +309,7 @@ octocode config --code-embedding-model "voyage:voyage-code-3"
 octocode config --text-embedding-model "voyage:voyage-3.5-lite"
 
 # Set LLM model (provider:model format)
-octocode config --model "anthropic:claude-3-5-sonnet-20241022"
+octocode config --model "anthropic:claude-sonnet-5-6"
 ```
 
 ## Model Recommendations
@@ -318,13 +317,15 @@ octocode config --model "anthropic:claude-3-5-sonnet-20241022"
 ### For Code Understanding (code_model)
 
 **Best Quality:**
-- `huggingface:microsoft/codebert-base` (768 dim, local)
+- `huggingface:jinaai/jina-embeddings-v2-base-code` (768 dim, local)
 - `jina:jina-embeddings-v2-base-code` (768 dim, cloud)
 - `voyage:voyage-code-3` (1024 dim, cloud)
 
 **Fast Local:**
 - `fastembed:BAAI/bge-small-en-v1.5` (384 dim)
 - `fastembed:multilingual-e5-small` (384 dim)
+
+### For Text Understanding (text_model)
 
 **Best Quality:**
 - `huggingface:sentence-transformers/all-MiniLM-L6-v2` (384 dim, local)
@@ -341,12 +342,12 @@ octocode config --model "anthropic:claude-3-5-sonnet-20241022"
 ### Free Tier Setup (Recommended)
 
 ```bash
-# Use Voyage AI free tier (200M tokens/month)
+# Use the Voyage AI free tier (first 200M tokens per account)
 export VOYAGE_API_KEY="your-voyage-api-key"
 
 octocode config \
-  --code-embedding-model "voyage:voyage-code-3" \
-  --text-embedding-model "voyage:voyage-3.5-lite"
+  --code-embedding-model "voyage:voyage-code-4" \
+  --text-embedding-model "voyage:voyage-4-lite"
 
 # Optional: Add OpenRouter for AI features
 export OPENROUTER_API_KEY="your-openrouter-api-key"
@@ -361,7 +362,7 @@ octocode config \
   --code-embedding-model "fastembed:BAAI/bge-small-en-v1.5" \
   --text-embedding-model "fastembed:multilingual-e5-small"
 
-# AI features disabled without LLM provider API key
+# Commands that need an LLM, such as octocode commit, fail until you set a key for one
 ```
 
 ### High-Quality Setup
@@ -374,7 +375,7 @@ export OPENROUTER_API_KEY="your-openrouter-api-key"
 octocode config \
   --code-embedding-model "jina:jina-embeddings-v2-base-code" \
   --text-embedding-model "jina:jina-embeddings-v4" \
-  --model "anthropic:claude-3-5-sonnet-20241022"
+  --model "openrouter:anthropic/claude-sonnet-5.6"
 ```
 
 ## Verification
@@ -392,9 +393,8 @@ octocode index
 ### Test LLM Configuration
 
 ```bash
-# Test AI features (requires staged changes)
-git add .
-octocode commit --yes
+# Summarize your uncommitted changes (needs at least one; commits nothing)
+octocode diff
 
 # If successful, LLM is working
 # If errors, check LLM provider API key (OPENAI_API_KEY, ANTHROPIC_API_KEY, etc.)
@@ -414,9 +414,9 @@ RUST_LOG=debug octocode index
 
 ### Free Tiers
 
-- **Voyage AI**: 200M tokens/month (very generous)
+- **Voyage AI**: First 200M tokens per account, for current models only
 - **LLM Providers**: Varies by provider and model, some have free tiers
-- **Google AI**: 15 requests/minute free tier
+- **Google AI**: Limits depend on the model, see [rate limits](https://aistudio.google.com/docs/rate-limits)
 
 ### Cost Optimization
 
@@ -430,9 +430,6 @@ octocode config \
 octocode config \
   --code-embedding-model "fastembed:BAAI/bge-small-en-v1.5" \
   --text-embedding-model "fastembed:multilingual-e5-small"
-
-# Reduce chunk sizes to use fewer tokens
-octocode config --chunk-size 1000
 ```
 
 ## Security Best Practices
@@ -446,6 +443,9 @@ echo 'export VOYAGE_API_KEY="your-key"' >> ~/.bashrc
 # Use different keys for different environments
 export VOYAGE_API_KEY_DEV="dev-key"
 export VOYAGE_API_KEY_PROD="prod-key"
+
+# Octocode reads only VOYAGE_API_KEY, so point it at the one you need
+export VOYAGE_API_KEY="$VOYAGE_API_KEY_DEV"
 ```
 
 ### Configuration File Security
@@ -454,8 +454,8 @@ export VOYAGE_API_KEY_PROD="prod-key"
 # Ensure config file is not world-readable
 chmod 600 ~/.local/share/octocode/config.toml
 
-# Don't commit config files with API keys
-echo "config.toml" >> .gitignore
+# The config file holds no API keys. If you keep keys in .env, don't commit it
+echo ".env" >> .gitignore
 ```
 
 ## Troubleshooting
@@ -475,7 +475,7 @@ echo "config.toml" >> .gitignore
 
 ### Local Models Not Available
 
-1. **Check features**: Local models require `fastembed` or `huggingface` features
+1. **Check features**: FastEmbed and HuggingFace models require the `fastembed` or `huggingface` feature
 2. **Build with features**: Use `cargo build --features fastembed,huggingface`
 3. **Check availability**: Use `octocode models list` to see available providers
 

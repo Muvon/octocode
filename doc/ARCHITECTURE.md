@@ -2,7 +2,7 @@
 
 ## Core Components
 
-Octocode is built with a modular architecture that separates concerns and enables efficient code analysis and search.
+Octocode is one Rust package. Indexing, storage, search and the MCP server live in separate modules.
 
 ### Module Structure
 
@@ -16,7 +16,7 @@ The codebase is organized into the following core modules:
 - **`lock`** - Process synchronization and concurrent operation management
 - **`mcp`** - Model Context Protocol server implementation (rmcp SDK)
   - Server handles protocol framing; tool providers in `semantic_code.rs`, `graphrag.rs`, `lsp/`, `watcher.rs`
-- **`reranker`** - Search result reranking (voyage, cohere, jina, fastembed)
+- **`reranker`** - Search result reranking (voyage, cohere, jina, mixedbread, fastembed, huggingface, local)
 - **`state`** - Application state management
 - **`storage`** - Per-project database path resolution under `~/.local/share/octocode/<project-hash>/`
 - **`store`** - LanceDB operations: block types, table handles, batch conversion, vector index optimization
@@ -24,7 +24,7 @@ The codebase is organized into the following core modules:
 - **`grep`** - Structural code search using ast-grep patterns (AST-aware pattern matching)
 - **`watcher_config`** - File watching configuration and patterns
 - **`language`** - Project file-association overrides for language detection
-- **`reasoning`** - PageIndex-style LLM re-ranking fused with hybrid results
+- **`reasoning`** - Optional LLM re-ranking of code results, merged with the hybrid ranking (an approach known from PageIndex)
 
 ### 1. Indexer Engine (`src/indexer/`)
 - **Multi-language code parser** using Tree-sitter
@@ -32,12 +32,14 @@ The codebase is organized into the following core modules:
 - **Symbol detection** (functions, classes, imports, exports)
 - **Chunk-based processing** for large files
 - **Safe symlink handling** - Prevents infinite recursion by disabling symlink following
-- **Intelligent file discovery** with .gitignore and .noindex pattern support
+- **File discovery** that skips files matched by .gitignore and .noindex
 - **Language-specific parsers** for 17 programming and markup languages
+
 ### 2. Embedding System (`src/embedding/`)
-- **Multiple providers**: Jina AI, Voyage AI, Google, OpenAI, OpenRouter, OctoHub, Together (cloud)
+- **Cloud providers**: Jina AI, Voyage AI, Google, OpenAI, OpenRouter, OctoHub
 - **Feature-gated local providers**: FastEmbed, HuggingFace (require `fastembed`/`huggingface` features)
-- **Dynamic model discovery** - No hardcoded model-dimension mappings
+- **Other providers**: ONNX models from HuggingFace (require either feature), and any OpenAI-compatible endpoint (`local`)
+- **Model dimensions** - Looked up in octolib: a fixed list for providers with a catalog, the model or endpoint itself for the others
 - **Provider validation** - Fail-fast during provider creation for invalid models
 - **Batch processing** for efficient embedding generation
 - **Provider auto-detection** from model string format (`provider:model`)
@@ -46,11 +48,10 @@ The codebase is organized into the following core modules:
 
 ### 3. Vector Database (`src/storage.rs`, `src/store/`)
 - **Lance columnar database** for fast similarity search
-- **RaBitQ quantization** - ~32x vector compression with minimal quality loss (configurable)
-- **Intelligent vector index optimization** - Automatic parameter tuning
-- **Growth-aware indexing** - Recreates indexes as datasets grow
-- **Efficient storage** (~10KB per file)
-- **Fast retrieval** with similarity thresholds
+- **RaBitQ quantization** - ~32x vector compression (with `index.quantization = false`, IVF_HNSW_SQ gives ~4x)
+- **Automatic index parameters** - Calculated from the row count when the index is created; an existing index keeps them as the dataset grows
+- **Storage size** - Roughly 10KB per file (an estimate)
+- **Similarity thresholds** - Applied when the reranker is off
 - **Metadata indexing** for filtering
 - **Batch operations** for optimal performance
 
@@ -67,14 +68,14 @@ The codebase is organized into the following core modules:
 ### 5. Search Engine
 - **Semantic similarity search** using vector embeddings
 - **Hybrid search** combining vector similarity with keyword matching (configurable weights)
-- **Result reranking** - Optional reranker model (voyage, cohere, jina, fastembed) for improved relevance
+- **Result reranking** - Reranker model that re-orders the results (on by default, can be turned off)
 - **Multi-mode search** (code, docs, text, commits, all)
-- **Configurable similarity thresholds**
-- **Contextual Retrieval** - Optional AI-enriched chunk context for improved search quality (`src/indexer/contextual.rs`)
+- **Configurable similarity thresholds** (used only when the reranker is off)
+- **Contextual Retrieval** - Optional LLM-written descriptions of code chunks, added before embedding so that plain-language queries match code better (`src/indexer/contextual.rs`)
 
 ### 5a. Commit Search (`src/indexer/commits/`)
-- **Git commit indexing** with AI-generated descriptions
-- **Lazy loading** - Commits indexed on first search, not during `octocode index`
+- **Git commit indexing** with optional AI-generated descriptions (`commits.use_llm`)
+- **Indexed by `octocode index`** - Commits of the default branch, when the command runs on that branch; each run adds only new ones
 - **Semantic search** over commit messages, changed files, and AI descriptions
 - **Detail levels** - Signatures (compact), partial (default), full (complete message + all files)
 
@@ -82,26 +83,26 @@ The codebase is organized into the following core modules:
 - **Model Context Protocol** server implementation using rmcp SDK
 - **Dual mode support** - Stdin (default) and Streamable HTTP modes (`--bind` flag)
 - **Tool providers**: Semantic code search, GraphRAG queries, LSP integration, file watcher
-- **Intelligent file watching** with debouncing and ignore pattern support
+- **File watching** with debouncing and ignore pattern support, when `index.mcp_index = true`
 - **Process management** to prevent concurrent indexing operations
 - **LSP integration** - Language Server Protocol for go-to-definition, hover, find references, completion
-- **Debug mode** with enhanced logging and performance monitoring
+- **Debug mode** with debug-level logs, written to a file
 - **Multi-repository mode** (`--multi`) serving every git repo one level under `--path` from a single endpoint
 
 ### 7. Git Integration
-- **Smart commit message generation** using AI
+- **Commit message generation** using AI
 - **Staged changes analysis**
 - **Code review assistant** with best practices checking
 - **AI diff analysis** with risk assessment and structured change cards
 - **AI code explanation** with architectural focus
-- **Release management** with AI-powered version calculation
+- **Release management** - Version bump from commit types, AI-written changelog headline
 - **Codebase statistics** with index health monitoring
 - **Multiple LLM support** via octolib providers (OpenRouter, OpenAI, Anthropic, Google, DeepSeek, local)
 
 ### 8. Code Formatting (`src/commands/format/`)
 - **EditorConfig integration** for consistent formatting
-- **Multi-language support** with language-specific formatters
-- **Batch processing** for efficient formatting operations
+- **Same rules for every language** - Applies the `.editorconfig` properties (indentation, line endings, trailing whitespace, final newline); there are no language-specific formatters
+- **Batch processing** of many files in one run
 
 ## Knowledge Graph Structure
 
@@ -158,8 +159,8 @@ The live graph detects repository metadata changes on the next graph request. Wh
 | Language | Extensions | Parser Features |
 |----------|------------|----------------|
 | **Rust** | `.rs` | Full AST parsing, pub/use detection, module structure |
-| **Python** | `.py` | Import/class/function extraction, docstring parsing |
-| **JavaScript** | `.js`, `.jsx` | ES6 imports/exports, function declarations |
+| **Python** | `.py` | Import/class/function extraction |
+| **JavaScript** | `.js`, `.mjs`, `.jsx` | ES6 imports/exports, function declarations |
 | **TypeScript** | `.ts`, `.tsx` | Type definitions, interface extraction, modules |
 | **Go** | `.go` | Package/import analysis, function extraction |
 | **Java** | `.java` | Class, interface, method, inheritance, and implementation extraction |
@@ -177,6 +178,8 @@ The live graph detects repository metadata changes on the next graph request. Wh
 
 ## Performance Characteristics
 
+The numbers below are rough estimates, not results of a benchmark in this repository.
+
 ### Indexing Performance
 - **Speed**: 100-500 files/second (varies by file size and complexity)
 - **Memory**: ~50MB base + ~1KB per indexed file
@@ -190,7 +193,7 @@ The live graph detects repository metadata changes on the next graph request. Wh
 - **Accuracy**: High semantic relevance with configurable thresholds
 
 ### Optimization Strategies
-- **Chunking**: Configurable chunk sizes for different file types
-- **Batch Processing**: Efficient embedding generation
+- **Chunking**: Configurable chunk size for text and documentation files; code is split by syntax
+- **Batch Processing**: Embeddings are generated in batches
 - **Caching**: Vector embeddings cached for reuse
 - **Incremental Updates**: Only index changed files

@@ -6,7 +6,7 @@ Complete setup instructions for connecting Octocode to popular AI assistants via
 
 When connected, your AI assistant can:
 - **Search code by meaning** — "Find authentication code" returns relevant functions, not just keyword matches
-- **Navigate dependencies** — "What files depend on payment.rs?" queries the knowledge graph
+- **Navigate dependencies** — "What files depend on payment.rs?" is answered from a graph of files and symbols
 - **View code structure** — Extract signatures, classes, and imports without reading entire files
 - **Search by pattern** — Find `.unwrap()` calls, `new` instantiations, specific AST patterns
 
@@ -16,7 +16,7 @@ When connected, your AI assistant can:
 |------|-------------|
 | `semantic_search` | Search codebase by meaning — finds code by what it does, not exact symbol names |
 | `view_signatures` | Extract function signatures, class definitions, and declarations from files |
-| `graphrag` | Query the always-on live file/symbol graph; no index, embeddings, or LLM required |
+| `graphrag` | Query the live graph of files and symbols; no index, embeddings, or LLM required |
 | `structural_search` | Search or rewrite code by AST structure using ast-grep pattern syntax |
 
 ---
@@ -128,8 +128,8 @@ Claude Desktop is Anthropic's GUI application for macOS and Windows.
 ### Verify Connection
 
 1. Restart Claude Desktop after editing config
-2. Look for the 🔨 icon in the bottom-right corner
-3. Click it to see available tools
+2. Click **Add files, connectors, and more** at the bottom left of the message box
+3. Open **Connectors** to see Octocode and its tools
 
 ---
 
@@ -141,9 +141,9 @@ Cursor is an AI-powered code editor (VS Code fork) with native MCP support.
 
 **Method 1: Settings UI (Easiest)**
 
-1. Open Cursor Settings (`Cmd+,` on macOS, `Ctrl+,` on Windows/Linux)
-2. Navigate to **MCP Servers**
-3. Click **Add New Global MCP Server**
+1. Open Cursor's settings
+2. Go to the MCP page (its name and place differ between versions)
+3. Add a custom server
 4. Paste the config:
 
 ```json
@@ -180,13 +180,11 @@ Restart Cursor after adding the config. The Octocode tools will be available in 
 
 ## Windsurf
 
-Windsurf is an AI-powered IDE from Codeium with MCP support.
+Windsurf is an AI-powered IDE with MCP support. It is now called Devin Desktop.
 
 ### Setup
 
-1. Open Windsurf Settings (`Cmd+,` on macOS, `Ctrl+,` on Windows/Linux)
-2. Navigate to **MCP** section
-3. Add new MCP server configuration:
+Add Octocode to your user configuration, `~/.config/devin/mcp_config.json`:
 
 ```json
 {
@@ -201,7 +199,7 @@ Windsurf is an AI-powered IDE from Codeium with MCP support.
 
 ### Project-Specific Config
 
-Create `.windsurf/mcp.json` in your project root:
+Create `.devin/mcp_config.json` in your project root:
 
 ```json
 {
@@ -241,9 +239,8 @@ VS Code supports MCP through extensions like Cline and Continue.dev.
 ### Continue.dev Extension
 
 1. Install [Continue](https://continue.dev/) extension
-2. Open Continue sidebar
-3. Click the gear icon → **Edit config.json**
-4. Add MCP server:
+2. Create the folder `.continue/mcpServers` in your project root
+3. Save this as `.continue/mcpServers/mcp.json`:
 
 ```json
 {
@@ -268,7 +265,7 @@ Zed is a high-performance editor with built-in MCP support.
 
 ```json
 {
-  "mcp_servers": {
+  "context_servers": {
     "octocode": {
       "command": "octocode",
       "args": ["mcp", "--path", "/path/to/your/project"]
@@ -284,30 +281,13 @@ Zed is a high-performance editor with built-in MCP support.
 
 ### Replit
 
-Replit supports MCP in AI-assisted coding mode.
-
-1. Open your Repl
-2. Go to **AI Settings**
-3. Add MCP server configuration:
-
-```json
-{
-  "mcpServers": {
-    "octocode": {
-      "command": "octocode",
-      "args": ["mcp", "--path", "."]
-    }
-  }
-}
-```
+Replit's [documentation](https://docs.replit.com/build/connect-via-mcp.md) describes custom MCP servers by HTTPS URL only, not as a local command, so there is no setup for Octocode here.
 
 ### Amazon Q
 
-Amazon Q Developer supports MCP in IDE extensions.
+Amazon Q Developer supports MCP in IDE extensions. AWS ends support for these extensions on April 30, 2027.
 
-1. Open Amazon Q settings
-2. Navigate to **MCP Servers**
-3. Add configuration:
+Add the configuration to `~/.aws/amazonq/default.json`, or to `.amazonq/default.json` in your project:
 
 ```json
 {
@@ -322,28 +302,30 @@ Amazon Q Developer supports MCP in IDE extensions.
 
 ### Sourcegraph Cody
 
-Cody supports MCP in VS Code and JetBrains extensions.
+Cody can use local MCP servers after an Enterprise admin turns on the `agentic-context-mcp-enabled` feature flag.
 
-1. Open Cody settings
-2. Navigate to **MCP** section
-3. Add server configuration
+1. Open your editor's Cody settings
+2. Add Octocode under `cody.mcpServers`, with the same `command` and `args` as above
 
 ### Goose
 
 Goose is a CLI AI assistant with MCP support.
 
 ```bash
-# Add Octocode to Goose
-goose mcp add octocode -- octocode mcp --path /path/to/your/project
+# Add Octocode to Goose: choose "Add Extension", then "Command-line Extension",
+# and enter this command: octocode mcp --path /path/to/your/project
+goose configure
+
+# Or use it for one session only
+goose session --with-extension "octocode mcp --path /path/to/your/project"
 ```
 
 ### Gemini Code Assist
 
 Google's Gemini Code Assist supports MCP.
 
-1. Open Gemini Code Assist settings
-2. Navigate to **MCP Servers**
-3. Add configuration
+- **VS Code**: add Octocode under `mcpServers` in `~/.gemini/settings.json`, with the same `command` and `args` as above
+- **IntelliJ**: create `mcp.json` in the IDE's configuration directory with the same content
 
 ### Gemini CLI
 
@@ -351,26 +333,18 @@ Google's Gemini CLI supports MCP.
 
 ```bash
 # Add Octocode
-gemini mcp add octocode -- octocode mcp --path /path/to/your/project
+gemini mcp add octocode octocode mcp -- --path /path/to/your/project
 ```
 
 ### Open WebUI
 
-Open WebUI is an open-source web interface for LLMs with MCP support.
+Open WebUI is an open-source web interface for LLMs. It cannot start a local command itself, so run Octocode behind [mcpo](https://github.com/open-webui/mcpo), a proxy that turns an MCP server into an OpenAPI server:
 
-1. Open Settings → **MCP Servers**
-2. Add configuration:
-
-```json
-{
-  "mcpServers": {
-    "octocode": {
-      "command": "octocode",
-      "args": ["mcp", "--path", "/path/to/your/project"]
-    }
-  }
-}
+```bash
+uvx mcpo --port 8000 -- octocode mcp --path /path/to/your/project
 ```
+
+Then add `http://localhost:8000` in Open WebUI as an **OpenAPI** connection, not an MCP one.
 
 ### Jan AI
 
@@ -384,9 +358,8 @@ Jan is a local AI assistant with MCP support.
 
 Raycast is a productivity launcher with AI features and MCP support.
 
-1. Open Raycast AI settings
-2. Navigate to **MCP Servers**
-3. Add configuration
+1. Run the **Install MCP Server** command in Raycast
+2. Enter `octocode` as the command and `mcp --path /path/to/your/project` as its arguments
 
 </details>
 
@@ -405,11 +378,35 @@ octocode mcp --bind 0.0.0.0:12345 --path /path/to/your/project
 
 ### HTTP API
 
-Send JSON-RPC requests to the HTTP endpoint:
+Send JSON-RPC requests to the HTTP endpoint. First open a session, then send its ID with every request. The replies arrive as server-sent events, with the JSON in the `data:` lines:
 
 ```bash
-curl -X POST http://localhost:12345 \
+# Open a session and keep its ID
+SESSION=$(curl -s -D - -o /dev/null http://localhost:12345 \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 0,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-06-18",
+      "capabilities": {},
+      "clientInfo": {"name": "curl", "version": "<version>"}
+    }
+  }' | tr -d '\r' | awk 'tolower($1) == "mcp-session-id:" {print $2}')
+
+curl http://localhost:12345 \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: $SESSION" \
+  -d '{"jsonrpc": "2.0", "method": "notifications/initialized"}'
+
+# Call a tool
+curl http://localhost:12345 \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: $SESSION" \
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
@@ -437,15 +434,15 @@ curl -X POST http://localhost:12345 \
 1. Verify Octocode is installed: `octocode --version`
 2. Check the path in your config is absolute (not relative)
 3. Restart your MCP client after config changes
-4. Check logs for errors
+4. Check logs for errors: run `octocode logs` in the project directory
 
 ### Tools Not Working
 
 **Symptom:** MCP server appears but tools return errors.
 
 **Solutions:**
-1. Ensure your project is indexed: `cd /your/project && octocode index`
-2. Check API keys are set: `echo $VOYAGE_API_KEY`
+1. If `semantic_search` finds nothing, index your project: `cd /your/project && octocode index`. The other tools need no index
+2. If you use a cloud embedding provider, check that its API key is set: `echo $VOYAGE_API_KEY`
 3. Verify the project path in MCP config matches your indexed project
 
 ### Permission Errors
@@ -486,7 +483,7 @@ Enable debug logging to troubleshoot issues:
 octocode mcp --path /your/project --debug
 ```
 
-This logs all MCP requests and responses to help diagnose problems.
+This writes debug-level logs to a file. In the project directory, read them with `octocode logs`, or follow them live with `octocode logs --follow`.
 
 ---
 
@@ -495,13 +492,13 @@ This logs all MCP requests and responses to help diagnose problems.
 Octocode respects these environment variables:
 
 ```bash
-# Optional: embedding provider API key — defaults use local FastEmbed models (no key needed)
+# Optional: embedding provider API key. The defaults are local FastEmbed models (no key needed)
 export VOYAGE_API_KEY="your-key"        # Voyage (cloud)
 export JINA_API_KEY="your-key"          # Jina (cloud)
 export OPENAI_API_KEY="your-key"        # OpenAI
 export GOOGLE_API_KEY="your-key"        # Google
 
-# Optional: LLM provider for advanced features
+# Optional: LLM provider for AI commands and LLM re-ranking of search results
 export OPENROUTER_API_KEY="your-key"    # Multi-provider LLM
 export ANTHROPIC_API_KEY="your-key"     # Claude models
 export DEEPSEEK_API_KEY="your-key"      # DeepSeek models

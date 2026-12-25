@@ -1,6 +1,6 @@
 # Configuration
 
-Octocode stores configuration in `~/.local/share/octocode/config.toml`. View current settings with:
+Octocode stores configuration in `~/.local/share/octocode/config.toml` (on Windows, `%APPDATA%\octocode\config.toml`). View current settings with:
 
 ```bash
 octocode config --show
@@ -41,7 +41,7 @@ octocode config \
 
 # Google models
 octocode config \
-  --code-embedding-model "google:text-embedding-005" \
+  --code-embedding-model "google:gemini-embedding-001" \
   --text-embedding-model "google:gemini-embedding-001"
 
 # OpenAI models (high quality)
@@ -146,11 +146,12 @@ use_llm = false
 | **Voyage AI** | `voyage:model-name` | ✅ Yes | ☁️ Cloud | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
 | **Google** | `google:model-name` | ✅ Yes | ☁️ Cloud | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
 | **OpenAI** | `openai:model-name` | ✅ Yes | ☁️ Cloud | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
-| **OctoHub** | `octohub:model-name` | ✅ Yes | ☁️ Cloud | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
+| **OctoHub** | `octohub:model-name` | Optional | ☁️ Cloud | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
 | **OpenRouter** | `openrouter:model-name` | ✅ Yes | ☁️ Cloud | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
-| **Together** | `together:model-name` | ✅ Yes | ☁️ Cloud | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
 | **ONNX** | `onnx:model-name` | ❌ No | 🖥️ Local | ⭐⭐⭐⭐ | ⭐⭐⭐ |
 | **Local** | `local:model-name` | ❌ No | 🖥️ Local | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
+
+The stars are rough guidance, not benchmark results. `local:` calls any OpenAI-compatible embedding endpoint: set its full URL in `LOCAL_EMBED_API_URL` (default: `http://localhost:11434/v1/embeddings`) and, if it needs one, a key in `LOCAL_EMBED_API_KEY`.
 
 ### Model Recommendations
 
@@ -160,7 +161,7 @@ use_llm = false
 ```bash
 huggingface:BAAI/bge-base-en-v1.5                     # 768 dim, BERT, excellent quality
 jina:jina-embeddings-v2-base-code                     # 768 dim, specialized for code
-voyage:voyage-code-3                                  # Dynamic dim, latest code model
+voyage:voyage-code-3                                  # 1024 dim, specialized for code
 openai:text-embedding-3-small                         # 1536 dim, versatile for code
 ```
 
@@ -174,8 +175,8 @@ fastembed:BAAI/bge-small-en-v1.5                       # 384 dim, fast and effic
 **Best Quality:**
 ```bash
 huggingface:BAAI/bge-base-en-v1.5                     # 768 dim, BERT, excellent quality
-jina:jina-embeddings-v4                               # 2048 dim, latest Jina model
-voyage:voyage-3.5-lite                               # Dynamic dim, excellent for text
+jina:jina-embeddings-v4                               # 2048 dim
+voyage:voyage-3.5-lite                               # 1024 dim, excellent for text
 openai:text-embedding-3-large                         # 3072 dim, highest quality
 openai:text-embedding-3-small                         # 1536 dim, cost-effective
 ```
@@ -185,7 +186,7 @@ openai:text-embedding-3-small                         # 1536 dim, cost-effective
 fastembed:multilingual-e5-small                       # 384 dim, supports multiple languages
 ```
 
-**Note**: HuggingFace provider supports BERT and JinaBERT architectures with automatic dimension detection.
+**Note**: The HuggingFace provider supports BERT, RoBERTa/XLM-RoBERTa, JinaBERT, MPNet, Qwen2 and Qwen3 models that ship safetensors weights. It detects the dimension itself.
 
 ## Environment Variables
 
@@ -204,10 +205,12 @@ export VOYAGE_API_KEY="your-voyage-key"
 export GOOGLE_API_KEY="your-google-key"
 export OPENAI_API_KEY="your-openai-key"
 export OCTOHUB_API_KEY="your-octohub-key"
+
+# Together AI (LLM models only)
 export TOGETHER_API_KEY="your-together-key"
 ```
 
-**Note**: Environment variables always take priority over config file settings. API keys are sourced from environment variables only - they are not stored in the configuration file for security.
+**Note**: Octocode reads API keys from environment variables only, including those in a `.env` file, and never stores them in the configuration file. To use another configuration file, set `OCTOCODE_CONFIG_PATH`.
 
 ## Configuration Sections
 
@@ -222,7 +225,7 @@ max_tokens = 4000
 ```
 
 **Fields:**
-- `model`: LLM model in `provider:model` format (e.g., "openai:gpt-4o-mini", "anthropic:claude-3-5-haiku-20241022")
+- `model`: LLM model in `provider:model` format (e.g., "openai:gpt-4o-mini", "anthropic:claude-haiku-5-5")
 - `timeout`: Request timeout in seconds (default: 120)
 - `max_tokens`: Maximum tokens in response (default: 4000)
 
@@ -230,9 +233,11 @@ max_tokens = 4000
 - `openrouter:` - Access multiple providers through OpenRouter
 - `openai:` - Direct OpenAI API
 - `anthropic:` - Anthropic Claude models
-- `google:` - Google Gemini models
+- `google-studio:` - Google Gemini models (key in `GOOGLE_STUDIO_API_KEY`)
 - `deepseek:` - DeepSeek models
 - `local:` - Any OpenAI-compatible Chat Completions endpoint configured with `LOCAL_API_URL`
+
+There are more, such as `ollama:`, `groq:` and `together:`. If you enter an unknown provider, the error message lists all of them.
 
 **API Keys:** Set via environment variables (`OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `LOCAL_API_KEY`, etc.).
@@ -252,7 +257,7 @@ hierarchically by dash: `octocode-index-graphrag` falls back to
 `octocode-index`, then `octocode`, then its default. Other providers ignore the header.
 
 ### [embedding]
-Core embedding configuration.
+Models that turn your code and text into vectors for semantic search.
 
 - `code_model`: Model for code embedding
 - `text_model`: Model for text/documentation embedding
@@ -278,25 +283,25 @@ launching Octocode.
 
 ### [graphrag]
 
-Persisted knowledge-graph enrichment settings. The MCP `graphrag` tool and its
-lightweight Tree-sitter file/symbol graph are always available without indexing,
-embeddings, or an LLM.
+Settings for the file graph that is saved with the index. The MCP `graphrag` tool
+works without it: that tool builds its own graph of files and symbols from current
+source, with no index, embeddings, or LLM.
 
-- `enabled`: Persist and overlay indexed file-level GraphRAG enrichment; also enables the `octocode graphrag` CLI, which reads that persisted graph
-- `use_llm`: Add AI-discovered relationships and file descriptions to that persisted layer; ignored when `enabled = false`
+- `enabled`: Save a file-level graph with the index and add it to the live MCP graph; also enables the `octocode graphrag` CLI, which reads the saved graph
+- `use_llm`: Add AI-discovered relationships and file descriptions to the saved graph; ignored when `enabled = false`
 
 The live MCP graph creates file and symbol nodes directly from current source and emits deterministic `contains`, `imports`, `calls`, `extends`, and `implements` relationships. It is cached in memory and rebuilt after repository metadata changes. Symbol nodes are never embedded, persisted, or sent to an LLM.
 
 ### [graphrag.llm]
 
-LLM-specific configuration for GraphRAG AI features.
+LLM settings for the saved graph, used when `use_llm = true`.
 
 - `description_model`: Model for generating file descriptions
 - `relationship_model`: Model for extracting relationships
 - `ai_batch_size`: Number of files to analyze per AI call for cost optimization (default: 8)
 - `max_batch_tokens`: Maximum tokens per batch request to avoid model limits (default: 16384)
 - `batch_timeout_seconds`: Timeout for batch AI requests in seconds (default: 60)
-- `fallback_to_individual`: Whether to fallback to individual AI calls if batch fails (default: true)
+- `fallback_to_individual`: If a batch fails, analyze its files one by one (default: true)
 - `max_sample_tokens`: Maximum content sample size sent to AI (default: 1500)
 - `confidence_threshold`: Confidence threshold for AI relationships (default: 0.6)
 - `architectural_weight`: Weight for AI-discovered relationships (default: 0.9)
@@ -308,8 +313,8 @@ LLM-specific configuration for GraphRAG AI features.
 ### [search]
 Search behavior configuration.
 
-- `max_results`: Maximum search results to return
-- `similarity_threshold`: Minimum similarity score for results
+- `max_results`: Maximum search results to return when the reranker is off (default: 20). With the reranker on, `final_top_k` in `[search.reranker]` sets the limit
+- `similarity_threshold`: Minimum similarity score for results when the reranker is off (default: 0.65). With the reranker on, it is ignored
 - `output_format`: Default output format (`markdown`, `json`, `text`, `cli`)
 - `max_files`: Maximum number of files in results (default: 10)
 - `context_lines`: Context lines around each match (default: 3)
@@ -327,38 +332,38 @@ Reranks retrieved candidates before they are returned.
 
 ### [search.hybrid]
 
-Combines vector similarity with BM25 keyword matching over the `content` column, fused with weighted RRF.
+Combines vector similarity with BM25 keyword matching over the `content` column. The two rankings are merged with weighted Reciprocal Rank Fusion (RRF).
 
 - `enabled`: Enable hybrid search (default: true)
 - `default_vector_weight`: Vector-similarity weight in RRF fusion (default: 0.6)
 - `default_keyword_weight`: Keyword (BM25) weight in RRF fusion (default: 0.4)
 - `rrf_k`: RRF dampening constant; lower values let the top ranks dominate (default: 60.0)
-- `auto_weight`: Tilt vector/keyword weights per query with a deterministic shape heuristic (default: false)
+- `auto_weight`: Adjust the weights per query: more keyword weight for identifiers, more vector weight for plain-language queries. Uses fixed rules, no LLM (default: false)
 
 ### [search.reasoning]
 
-PageIndex-style reasoning retrieval: an LLM reasons over the candidate pool and re-ranks by relevance, fused with the hybrid rank via RRF. Off by default; applies only to semantic search.
+An LLM reads the top code results and re-orders them by how well they answer the query, an approach known from PageIndex. Its ranking is merged with the hybrid ranking through RRF. It costs one LLM call per search. Off by default; applies only to the code results of semantic search.
 
-- `enabled`: Enable the reasoning selection step (default: false)
+- `enabled`: Enable the reasoning step (default: false)
 - `model`: Reasoning model in `provider:model` format (default: "deepseek:deepseek-v4-flash")
-- `max_candidates`: Candidates reasoned over (default: 25)
+- `max_candidates`: Candidates the LLM reads (default: 25)
 - `final_top_k`: Results kept after reasoning (default: 10)
-- `context_level`: Per-candidate context sent to the LLM: `full`, `snippets`, or `signatures` (default: "full")
+- `context_level`: How much of each candidate the LLM sees: `full` (up to 4000 bytes), `snippets` (600), or `signatures` (200) (default: "full")
 - `reasoning_weight`: Weight of the reasoning rank vs the hybrid rank in RRF fusion (default: 2.0)
 - `reasoning_effort`: Thinking budget: `low`, `medium`, `high`, `xhigh`, `max` (default: "low")
 
 ### [index]
 Indexing behavior settings.
 
-- `chunk_size`: Maximum characters per code chunk (default: 2000)
+- `chunk_size`: Target size in characters for chunks of text and documentation files. Code is split by functions, classes and similar blocks instead (default: 2000)
 - `chunk_overlap`: Overlap between chunks in characters (default: 100)
 - `embeddings_batch_size`: Batch size for embedding generation (default: 16)
 - `embeddings_max_tokens_per_batch`: Maximum tokens per embedding batch (default: 100000)
-- `flush_frequency`: How often to flush to disk during indexing (default: 2)
+- `flush_frequency`: Save to disk after this many batches during indexing (default: 2)
 - `require_git`: Require git repository for indexing (default: true)
 - `mcp_index`: Run background indexing and a file watcher inside the MCP server; when false the server serves the existing index read-only (default: false)
-- `quantization`: Enable RaBitQ quantization for vector indexes, ~32x compression with minimal quality loss (default: true)
-- `contextual_descriptions`: Enable Anthropic's Contextual Retrieval technique — enriches each chunk with AI-generated context before embedding for improved search quality (default: false)
+- `quantization`: Compress vector indexes about 32x with RaBitQ. When false, IVF_HNSW_SQ compresses them about 4x (default: true)
+- `contextual_descriptions`: Have an LLM describe each code chunk before it is embedded, so that plain-language queries match code better (Anthropic's Contextual Retrieval technique). Adds LLM calls to indexing (default: false)
 - `contextual_model`: LLM model used for generating contextual descriptions (default: "openrouter:openai/gpt-4o-mini")
 - `contextual_batch_size`: Number of chunks processed per batch during contextual enrichment (default: 10)
 
@@ -378,13 +383,13 @@ octocode config --code-embedding-model "fastembed:sentence-transformers/all-Mini
 octocode config --text-embedding-model "fastembed:multilingual-e5-small"
 
 # Set LLM model (provider:model format)
-octocode config --model "anthropic:claude-3-5-sonnet-20241022"
+octocode config --model "anthropic:claude-sonnet-5-6"
 
-# Enable/disable optional persisted GraphRAG enrichment
+# Save the GraphRAG file graph with the index, or stop saving it
 octocode config --graphrag-enabled true
 octocode config --graphrag-enabled false
 
-# Set search parameters
+# Set search limits (used only when the reranker is off; it is on by default)
 octocode config --max-results 100
 octocode config --similarity-threshold 0.3
 ```
@@ -423,7 +428,7 @@ octocode mcp --path /path/to/project --with-lsp "custom-lsp --config config.json
 
 ### MCP Configuration File
 
-The MCP server uses command-line arguments rather than configuration file settings. The main configuration is handled through the existing `config.toml` structure:
+The project path, transport, debug logging, LSP, `--no-git`, `--multi` and `--auto` are command-line arguments. Models, search and indexing settings come from `config.toml`:
 
 ```toml
 # Octocode configuration (config-templates/default.toml)
@@ -485,21 +490,23 @@ Add to your Claude Desktop configuration file:
   "mcpServers": {
     "octocode-rust": {
       "command": "octocode",
-      "args": ["mcp", "--path", "/path/to/rust/project", "--with-lsp", "rust-analyzer", "--bind", "127.0.0.1:3001"]
+      "args": ["mcp", "--path", "/path/to/rust/project", "--with-lsp", "rust-analyzer"]
     },
     "octocode-python": {
       "command": "octocode",
-      "args": ["mcp", "--path", "/path/to/python/project", "--with-lsp", "pylsp", "--bind", "127.0.0.1:3002"]
+      "args": ["mcp", "--path", "/path/to/python/project", "--with-lsp", "pylsp"]
     },
     "octocode-typescript": {
       "command": "octocode",
-      "args": ["mcp", "--path", "/path/to/ts/project", "--with-lsp", "typescript-language-server --stdio", "--bind", "127.0.0.1:3003"]
+      "args": ["mcp", "--path", "/path/to/ts/project", "--with-lsp", "typescript-language-server --stdio"]
     }
   }
 }
 ```
 
 ## Performance Tuning
+
+`max_results` and `similarity_threshold` take effect only when the reranker is off. `chunk_size` affects text and documentation files, not code.
 
 ### For Speed
 ```toml
@@ -518,7 +525,7 @@ max_results = 20
 ### For Quality
 ```toml
 [embedding]
-code_model = "huggingface:microsoft/codebert-base"
+code_model = "huggingface:jinaai/jina-embeddings-v2-base-code"
 text_model = "huggingface:sentence-transformers/all-mpnet-base-v2"
 
 [index]

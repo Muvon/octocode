@@ -21,7 +21,7 @@ octocode diff abc1234..def5678
 octocode diff feature-branch
 ```
 
-Returns a structured analysis with summary, risk assessment, and change cards for each logical group of changes.
+You get a summary, a risk assessment, and a card for each logical group of changes.
 
 ### AI Code Explanation
 
@@ -36,7 +36,7 @@ octocode explain src/auth/mod.rs:authenticate_user
 octocode explain "how authentication works"
 ```
 
-Provides architectural explanation focused on purpose, design decisions, and system relationships — not line-by-line commentary.
+You learn what the code is for, why it is built that way, and how it fits into the system, not what each line does.
 
 ### Codebase Statistics
 
@@ -67,7 +67,7 @@ octocode commit --message "Refactoring the authentication system to support OAut
 octocode commit --all --yes
 ```
 
-The AI analyzes your staged changes and creates contextual commit messages following conventional commit format with proper scope and description. For large changes affecting multiple files, it automatically adds detailed bullet points.
+You get a message in conventional commit format: a type, an optional scope and a subject. If the change has two or more distinct parts, each one gets a bullet point.
 
 **Example output for multi-file changes:**
 ```
@@ -86,7 +86,7 @@ feat(auth): implement OAuth2 authentication
 git add .
 octocode review
 
-# Review all changes at once
+# Stage all changes (git add .) and review them
 octocode review --all
 
 # Focus on specific areas
@@ -109,31 +109,29 @@ octocode review --json
 ═══════════════════════════════════════════════
 📁 Files reviewed: 3
 🔍 Total issues found: 5
-🚨 Critical: 1 | ⚠️  High: 2 | 📝 Medium: 2 | 💡 Low: 0
 📈 Overall Score: 75/100
 
 🚨 Issues Found
 ═══════════════════════════════════════════════
 🔥 Hardcoded API Key [CRITICAL]
    Category: Security
-   Location: src/api.rs:42-44
+   Location: src/api.rs (Line 42)
    Description: API key hardcoded in source code
-   💡 Suggestion: Move to environment variables or config file
 ```
 
 ### AI-Powered Release Management
 
-Octocode provides intelligent release automation with AI-powered version calculation and changelog generation.
+`octocode release` works out the next version from your commits, updates the project files and the changelog, then commits and tags. AI writes only the changelog headline.
 
 ```bash
 # Preview what would be done (always recommended first)
 octocode release --dry-run
 
-# Create a release with AI version calculation
+# Create a release
 octocode release
 
-# Force a specific version (bypasses AI calculation)
-octocode release --force-version "2.0.0"
+# Force a specific version (skips the calculation)
+octocode release --force-version "<version>"
 
 # Skip confirmation prompt for automation
 octocode release --yes
@@ -147,15 +145,15 @@ octocode release --changelog "HISTORY.md"
 1. **Project Detection**: Automatically detects project type (Rust, Node.js, PHP, Go, Python, Chrome extension, or a plain `VERSION` file)
 2. **Version Analysis**: Extracts current version from project files or git tags
 3. **Commit Analysis**: Analyzes commits since last release using conventional commit format
-4. **AI Calculation**: Uses LLM to determine appropriate semantic version bump
-5. **Changelog Generation**: Creates structured changelog with categorized changes
-6. **File Updates**: Updates project files (Cargo.toml, package.json, composer.json, VERSION)
+4. **Version Calculation**: Picks the version bump from the commit types. If the repository has no tag yet, keeps the current version
+5. **Changelog Generation**: Groups the changes by category and adds an AI-written headline
+6. **File Updates**: Updates project files (Cargo.toml, package.json, composer.json, pyproject.toml, manifest.json, VERSION) and lock files
 7. **Git Operations**: Creates release commit and annotated tag
 
 **Conventional Commits Support:**
 - `feat:` → Minor version bump (0.1.0 → 0.2.0)
 - `fix:` → Patch version bump (0.1.0 → 0.1.1)
-- `BREAKING CHANGE` or `!` → Major version bump (0.1.0 → 1.0.0)
+- `BREAKING CHANGE` or `!` → Major version bump (1.1.0 → 2.0.0), or minor while the major version is 0 (0.1.0 → 0.2.0)
 - `chore:`, `docs:`, `style:`, etc. → Patch version bump
 
 **Example workflow:**
@@ -195,11 +193,11 @@ git push origin main --tags
    }
    ```
 
-3. **Use with other MCP-compatible AI assistants** by configuring the server endpoint
+3. **Use with other MCP-compatible AI assistants** by giving them the same command and arguments
 
 ### LSP Integration
 
-Octocode supports Language Server Protocol (LSP) integration for enhanced code navigation and analysis capabilities. The MCP server can run in two modes:
+Attach a language server, and your assistant can jump to definitions, find references and read type information through the Language Server Protocol (LSP). The MCP server can run in two modes:
 
 #### MCP Server Modes
 
@@ -270,17 +268,15 @@ octocode mcp --path /path/to/your/project --with-lsp "typescript-language-server
 
 #### LSP Features
 
-- **Simplified Interface**: Use line numbers + symbol names instead of exact character positions
-- **Smart Symbol Resolution**: Automatically finds symbols on specified lines with multiple fallback strategies
-- **AI-Friendly Output**: Clean, readable text responses optimized for AI consumption
+- **Simplified Interface**: Give a line number and a symbol name; Octocode finds the character position
+- **Symbol Matching**: Tries whole words first, then case-insensitive and partial matches, and handles namespaces
+- **Plain Text Output**: Returns short text instead of raw LSP JSON
 - **Multi-Language Support**: Works with any LSP server (rust-analyzer, pylsp, typescript-language-server, etc.)
-- **Automatic Position Calculation**: Handles character positioning internally
-- **Robust Symbol Matching**: Word boundaries, case-insensitive, partial matching, and namespace handling
 
 #### Supported Language Servers
 
 - **Rust**: `rust-analyzer`
-- **Python**: `pylsp`, `pyright`
+- **Python**: `pylsp`, `pyright-langserver --stdio`
 - **TypeScript/JavaScript**: `typescript-language-server --stdio`
 - **Go**: `gopls`
 - **C/C++**: `clangd`
@@ -291,14 +287,14 @@ octocode mcp --path /path/to/your/project --with-lsp "typescript-language-server
 
 | Tool | Description | Parameters |
 |------|-------------|------------|
-| **semantic_search** | Semantic code search across the codebase (supports multi-query) | `query` (string or array), `mode` (string: all/code/docs/text/commits), `detail_level` (string), `max_results` (integer) |
+| **semantic_search** | Semantic code search across the codebase (supports multi-query) | `query` (string or array), `mode` (string: all/code/docs/text/commits), `detail_level` (string), `language` (string), `max_results` (integer), `threshold` (number) |
 | **view_signatures** | View file signatures and code structure | `files` (array of file paths or glob patterns) |
-| **graphrag** | Always-on live file/symbol graph: search, get-node, get-relationships, find-path, overview | `operation` (string), `query` (string), `node_id` (string), `source_id` (string), `target_id` (string), `max_depth` (integer), `format` (string) |
-| **structural_search** | AST-based structural code search using ast-grep patterns | `pattern`/`symbol`/`references` (exactly one), `language` (string, required), `paths` (array or string), `context` (integer), `max_results` (integer) |
+| **graphrag** | Live graph of files and symbols: search, get-node, get-relationships, find-path, overview | `operation` (string), `query` (string), `node_id` (string), `source_id` (string), `target_id` (string), `max_depth` (integer), `format` (string) |
+| **structural_search** | AST-based structural code search using ast-grep patterns | `pattern`/`symbol`/`references` (exactly one), `language` (string, required), `paths` (array or string), `inside` (string), `has` (string), `constraints` (object), `context` (integer), `max_results` (integer), `offset` (integer), `rewrite` (string), `update_all` (boolean) |
 
 #### semantic_search Tool Details
 
-**Single Query (Traditional):**
+**Single Query:**
 ```json
 {
   "query": "authentication functions",
@@ -308,7 +304,7 @@ octocode mcp --path /path/to/your/project --with-lsp "typescript-language-server
 }
 ```
 
-**Multi-Query Search (NEW!):**
+**Multi-Query Search:**
 ```json
 {
   "query": ["authentication", "middleware"],
@@ -327,14 +323,14 @@ octocode mcp --path /path/to/your/project --with-lsp "typescript-language-server
 **Multi-Query Benefits:**
 - **Comprehensive Results**: Find code related to multiple concepts
 - **Smart Deduplication**: Same code blocks shown once even if matching multiple queries
-- **Relevance Boosting**: Results matching multiple queries get higher scores
-- **Parallel Processing**: Fast execution with concurrent search processing
+- **Relevance Boosting**: Results matching multiple queries move up before the reranker sorts them
+- **Parallel Processing**: The queries run at the same time
 
 ### Key Features
 
-- **Intelligent File Watching**: Reindexes code when files change with smart debouncing and ignore pattern support
-- **Debug Mode**: Enhanced logging for troubleshooting and performance monitoring
-- **Process Management**: Prevents multiple concurrent indexing operations for optimal performance
+- **File Watching**: With `index.mcp_index = true` (off by default), the server re-indexes files when they change. It waits for a burst of changes to end and skips ignored files
+- **Debug Mode**: `--debug` writes debug-level logs; read them with `octocode logs`
+- **Process Management**: Only one indexing run at a time
 
 ## Advanced Search Techniques
 
@@ -351,7 +347,7 @@ octocode search "mcp migration" --mode commits     # Git commit history
 
 ### Commit Search
 
-Search through git commit history semantically. Commits are lazily indexed on first search.
+Search git commit history by meaning. Run `octocode index` on the default branch first: that is when its commits are indexed. A run on another branch indexes only the changed files.
 
 ```bash
 # Find commits related to a topic
@@ -359,16 +355,16 @@ octocode search "authentication refactor" --mode commits
 
 # With detail levels
 octocode search "auth" --mode commits -d signatures  # Compact: hash, date, subject
-octocode search "auth" --mode commits -d partial     # Default: + files, AI description
+octocode search "auth" --mode commits -d partial     # Default: + files, AI description if commits.use_llm is on
 octocode search "auth" --mode commits -d full        # Complete: full hash, full message body
 
-# With threshold filtering
+# With threshold filtering (used only when the reranker is off)
 octocode search "mcp server" --mode commits --threshold 0.7
 ```
 
 ### Multi-Query Search (NEW!)
 
-Combine multiple search terms for comprehensive results. Up to 10 queries on the CLI (5 through the MCP `semantic_search` tool).
+Search for several terms at once and get one merged list. Up to 10 queries on the CLI (5 through the MCP `semantic_search` tool).
 
 ```bash
 # Basic multi-query search
@@ -387,7 +383,7 @@ octocode search "auth" "security" --format json
 **How Multi-Query Works:**
 - **Parallel Processing**: Each query runs simultaneously for speed
 - **Smart Deduplication**: Same code blocks from different queries shown once
-- **Relevance Boosting**: Results matching multiple queries get higher scores
+- **Relevance Boosting**: Results matching multiple queries move up before the reranker sorts them
 - **Same Output Format**: Results look identical to single-query search
 
 **Best Practices:**
@@ -438,8 +434,8 @@ The `structural_search` MCP tool provides the same capability to AI assistants:
 | Pattern | Meaning | Example |
 |---------|---------|---------|
 | `$VAR` | Matches any single AST node | `$FUNC.unwrap()` matches `foo.unwrap()` |
-| `$$REST` | Matches zero or more nodes | `fn $NAME($$PARAMS)` |
-| `$$$ARGS` | Matches function arguments | `new $CLASS($$$ARGS)` |
+| `$$VAR` | Matches any single node, including unnamed ones such as operators | |
+| `$$$ARGS` | Matches zero or more nodes, such as function arguments | `new $CLASS($$$ARGS)` |
 | Literal code | Matches exact structure | `return 0`, `x = 1` |
 
 #### Structural Rewrite (Refactoring)
@@ -474,6 +470,8 @@ Rust, JavaScript, TypeScript, Python, Go, Java, C/C++, PHP, Ruby, Swift, Lua, Ba
 
 ### Similarity Thresholds
 
+The threshold takes effect only when the reranker is off (`enabled = false` in `[search.reranker]`). With the reranker on, which is the default, the reranker decides which results you see.
+
 ```bash
 # High precision search
 octocode search "error handling" --threshold 0.8
@@ -488,7 +486,7 @@ octocode search "authentication"
 ### Symbol Context Expansion
 
 ```bash
-# Include related code context
+# Also show code for the symbols found in the results
 octocode search "user authentication" --expand
 
 # Standard search (no expansion)
@@ -511,7 +509,7 @@ octocode view "src/**/*.rs" --format md
 
 The MCP `graphrag` tool always builds a lightweight Tree-sitter graph from current source. It requires no index, embeddings, or LLM and supports file IDs plus symbol IDs such as `src/auth/service.rs::AuthService::authenticate`. Its baseline edges are `contains`, `imports`, `calls`, `extends`, and `implements`.
 
-The commands below use the persisted GraphRAG database instead. Enable and build it first:
+The commands below read the file graph saved with your index instead. Enable and build it first:
 
 ```bash
 octocode config --graphrag-enabled true
@@ -552,7 +550,7 @@ octocode graphrag get-node --node-id "src/main.rs" --format json
 
 ### Import Resolution Features
 
-The GraphRAG system includes an intelligent import resolver that maps import statements to actual file paths across multiple languages:
+The graph links each import statement to the file it points to:
 
 **Supported Languages:**
 - **Rust**: `use`, `mod` statements with crate resolution
@@ -568,7 +566,7 @@ The GraphRAG system includes an intelligent import resolver that maps import sta
 **Features:**
 - **Cached resolution**: Import paths cached for performance
 - **Cross-language support**: Handles mixed-language projects
-- **Intelligent path mapping**: Resolves relative and absolute imports
+- **Path mapping**: Resolves relative and absolute imports
 - **File grouping**: Processes files by language for efficient resolution
 
 ## Custom Model Configuration
@@ -577,10 +575,10 @@ The GraphRAG system includes an intelligent import resolver that maps import sta
 
 ```bash
 # Use Claude for better code understanding
-octocode config --model "anthropic:claude-3-5-sonnet-20241022"
+octocode config --model "anthropic:claude-sonnet-5-6"
 
 # Use OpenRouter for access to multiple providers
-octocode config --model "openrouter:meta-llama/llama-3.1-70b-instruct"
+octocode config --model "openrouter:google/gemini-3.7-flash"
 ```
 
 ### Per-Task Model Configuration
@@ -588,7 +586,7 @@ octocode config --model "openrouter:meta-llama/llama-3.1-70b-instruct"
 ```toml
 [graphrag.llm]
 description_model = "openrouter:openai/gpt-4o"
-relationship_model = "openrouter:anthropic/claude-3.5-sonnet"
+relationship_model = "openrouter:anthropic/claude-sonnet-5.6"
 
 [llm]
 model = "openrouter:openai/gpt-4o-mini"  # Default for other tasks
@@ -599,8 +597,8 @@ model = "openrouter:openai/gpt-4o-mini"  # Default for other tasks
 ### Viewing Code Structure
 
 ```bash
-# View code signatures in current directory
-octocode view
+# View code signatures of every file under the current directory
+octocode view "**/*"
 
 # View specific files with glob patterns
 octocode view "src/**/*.rs"
@@ -608,8 +606,8 @@ octocode view "**/*.py"
 octocode view "src/auth/*.ts"
 
 # Output formats: cli (default), json, md, text
-octocode view --format json                    # JSON format
-octocode view --format md                      # Markdown format
+octocode view "**/*" --format json             # JSON format
+octocode view "**/*" --format md               # Markdown format
 octocode view "src/**/*.rs" --format md        # Specific files in markdown
 ```
 
@@ -646,7 +644,7 @@ octocode watch --no-git
 
 ### Enhanced File Filtering
 
-The watch mode now properly respects ignore patterns from:
+Watch mode skips files that match the patterns in these files in the project root:
 - `.gitignore` - Standard Git ignore patterns
 - `.noindex` - Custom ignore patterns for indexing
 
@@ -656,22 +654,21 @@ The watch mode now properly respects ignore patterns from:
 - Wildcard patterns: `*.log`, `temp*`
 - File extensions: `*.tmp`
 
-**Default ignored paths:**
-- `.octocode/`, `target/`, `.git/`
-- `node_modules/`, `.vscode/`, `.idea/`
-- `.DS_Store`, `Thumbs.db`, `.tmp`, `.temp`
+**Always ignored:** `.git/`
+
+Nothing else is skipped by default. If changes in `target/`, `node_modules/` or similar directories trigger re-indexing, add them to `.gitignore` or `.noindex`.
 
 ### Performance Optimizations
 
-The watch mode includes several performance improvements:
-- **Debouncing**: Prevents rapid re-indexing on multiple file changes
-- **Smart filtering**: Early filtering of irrelevant file events
-- **Process management**: Prevents multiple concurrent indexing operations
+Watch mode limits how often it re-indexes:
+- **Debouncing**: Waits for a burst of changes to end, then indexes once
+- **Filtering**: Drops events for ignored files early
+- **Process management**: Runs one indexing operation at a time
 
 ### Integration with Development Workflow
 
 ```bash
-# Start watching in background with optimal settings
+# Start watching in background (2 and 1000 are the defaults)
 octocode watch --quiet --debounce 2 --additional-delay 1000 &
 
 # For development with frequent changes (faster response)
@@ -696,13 +693,13 @@ pkill -f "octocode watch"
 # Complete reindex script
 octocode clear
 octocode index
-octocode mcp &
+octocode mcp --bind "127.0.0.1:8080" &
 echo "Octocode ready for development"
 ```
 
 ```bash
 #!/bin/bash
-# Daily maintenance script
+# Daily maintenance script (the graph overview needs GraphRAG enabled)
 octocode clear
 octocode index
 octocode graphrag overview --format md > docs/project-structure.md
@@ -715,7 +712,9 @@ octocode view "src/**/*.rs" --format md > docs/api-reference.md
 # GitHub Actions example
 - name: Generate Code Documentation
   run: |
+    # Builds Octocode from its own repository; in other projects, install it instead
     cargo build --release
+    ./target/release/octocode config --graphrag-enabled true
     ./target/release/octocode index
     ./target/release/octocode view "src/**/*.rs" --format md > docs/api.md
     ./target/release/octocode graphrag overview --format md > docs/structure.md
@@ -735,8 +734,8 @@ octocode config --show
 # Clear all data and start fresh
 octocode clear
 
-# Reindex with verbose output
-octocode index
+# Reindex and print each file
+octocode index --verbose
 ```
 
 ### MCP Server Debugging
@@ -745,41 +744,40 @@ octocode index
 # Start MCP server with debug logging
 octocode mcp --debug
 
-# Check server status and file watcher behavior
+# The same for another project directory
 octocode mcp --debug --path /path/to/project
+
+# Read the logs (run this in the project directory)
+octocode logs
 ```
 
-**Debug output includes:**
-- File watcher startup and ignore pattern loading
-- Debouncing events and timing information
-- Process spawning and completion status
-- Indexing performance metrics
+The logs go to a file, never to the terminal. With `index.mcp_index = true` they also cover the file watcher, debouncing and indexing runs.
 
 ### Common Issues and Solutions
 
-1. **Slow indexing**: Reduce chunk size or use faster embedding models
-2. **Poor search results**: Adjust similarity threshold or try different embedding models
+1. **Slow indexing**: Use a smaller embedding model
+2. **Poor search results**: Search for several related terms at once, narrow the search with `--mode`, or try a different embedding model
 3. **Git integration not working**: Ensure you're in a git repository and have staged changes
 
 ## Performance Optimization
 
 ### Automatic Optimizations
 
-Octocode automatically optimizes performance based on your dataset:
+You don't need to tune these yourself:
 
-- **Vector indexes**: Automatically created and optimized based on dataset size
-- **Search parameters**: Dynamically calculated for best recall/latency balance
-- **Batch processing**: Optimized batch sizes for embedding generation
+- **Vector indexes**: Created once a table reaches 1,000 rows, with parameters calculated from the row count
+- **Search parameters**: LanceDB uses its own defaults
+- **Batch processing**: Embeddings are generated in batches (`embeddings_batch_size`)
 
 ### For Large Codebases
 
 ```toml
 [index]
-chunk_size = 1000        # Smaller chunks for faster processing
+chunk_size = 1000        # Text and documentation files only
 embeddings_batch_size = 32  # Adjust based on API limits
-flush_frequency = 2      # How often to flush to disk
+flush_frequency = 2      # Save to disk after this many batches
 
-[search]
+[search]                 # Both used only when the reranker is off
 max_results = 20         # Limit results for faster response
 similarity_threshold = 0.65  # Higher threshold for more relevant results
 
@@ -788,16 +786,16 @@ similarity_threshold = 0.65  # Higher threshold for more relevant results
 ### General Optimization Tips
 
 ```bash
-# Clear old data and reindex periodically
+# Rebuild the index from scratch (embeds every file again)
 octocode clear
 octocode index
 
 # Use local embedding models to reduce API calls (requires features)
 octocode config --code-embedding-model "fastembed:sentence-transformers/all-MiniLM-L6-v2"
 
-# Limit search results
+# Limit search results (used only when the reranker is off)
 octocode config --max-results 20
 
-# Check current performance
+# See which embedding models you can use
 octocode models list
 ```

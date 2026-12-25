@@ -29,10 +29,11 @@ octocode index --no-git
 - Scans all supported files in your project
 - Extracts code symbols and structure using Tree-sitter
 - Generates embeddings for semantic search
-- Builds persisted knowledge-graph relationships (if GraphRAG is enabled)
+- Indexes commits for `--mode commits` searches, when you run it on the default branch
+- Saves a graph of how your files relate (if GraphRAG is enabled)
 - Stores everything in local LanceDB database
-- **Safe file discovery** - Prevents infinite recursion from symlinks
-- **Respects ignore patterns** - Honors .gitignore and .noindex files
+- Does not follow symlinks, so a symlink loop cannot hang it
+- Skips files matched by `.gitignore` and `.noindex`
 
 ### `octocode search`
 
@@ -42,7 +43,7 @@ Semantic search across your codebase.
 # Basic search
 octocode search "user authentication"
 
-# Multi-query search (NEW!)
+# Multi-query search
 octocode search "authentication" "middleware"
 octocode search "jwt" "token" "validation"
 
@@ -55,10 +56,10 @@ octocode search "mcp server" --mode commits
 
 # Control result details
 octocode search "auth" --detail-level signatures  # Function signatures only
-octocode search "auth" --detail-level partial     # Smart truncation (default)
+octocode search "auth" --detail-level partial     # Shortened code (default)
 octocode search "auth" --detail-level full        # Complete implementations
 
-# Adjust similarity
+# Set a minimum similarity (used only when the reranker is off; it is on by default)
 # --max-results is a config value, not a search flag:
 #   octocode config --max-results 10
 octocode search "auth" --threshold 0.7
@@ -71,7 +72,7 @@ octocode search "auth" --format md
 # Filter by programming language (only affects code blocks)
 octocode search "auth" --language rust
 
-# Symbol expansion
+# Also show code for the symbols found in the results
 octocode search "user authentication" --expand
 ```
 
@@ -80,15 +81,15 @@ octocode search "user authentication" --expand
 - `code` - Search only in code blocks
 - `docs` - Search only in documentation files
 - `text` - Search only in plain text files
-- `commits` - Search git commit history (messages, files, AI descriptions)
+- `commits` - Search git commit history (messages, files, and AI descriptions if `commits.use_llm` is on)
 
 ### `octocode view`
 
 View code signatures and structure.
 
 ```bash
-# View current directory
-octocode view
+# View every file under the current directory
+octocode view "**/*"
 
 # View specific files with patterns
 octocode view "src/**/*.rs"
@@ -96,9 +97,9 @@ octocode view "**/*.py"
 octocode view "src/auth/*.ts"
 
 # Output formats: cli (default), json, md, text
-octocode view --format json
+octocode view "**/*" --format json
 # Markdown format
-octocode view --format md
+octocode view "**/*" --format md
 # Specific files in markdown
 octocode view "src/**/*.rs" --format md
 ```
@@ -126,8 +127,8 @@ octocode grep 'puts $ARG' --lang ruby --json
 
 **Pattern syntax (ast-grep):**
 - `$VAR` — matches any single AST node
-- `$$REST` — matches zero or more nodes in a sequence
-- `$$$ARGS` — matches zero or more function arguments
+- `$$VAR` — matches any single node, including unnamed ones such as operators
+- `$$$ARGS` — matches zero or more nodes in a sequence, such as function arguments
 - Literal code — matches exact structure (e.g. `return 0`, `x = 1`)
 
 **Rewrite (refactoring):**
@@ -166,9 +167,9 @@ octocode config --code-embedding-model "voyage:voyage-code-3"
 octocode config --text-embedding-model "voyage:voyage-3.5-lite"
 
 # Set LLM model (provider:model format)
-octocode config --model "anthropic:claude-3-5-sonnet-20241022"
+octocode config --model "anthropic:claude-sonnet-5-6"
 
-# Search settings
+# Search settings (used only when the reranker is off; it is on by default)
 octocode config --max-results 20
 octocode config --similarity-threshold 0.3
 
@@ -182,7 +183,7 @@ octocode config --chunk-size 2000
 
 ### `octocode models`
 
-Discover and validate embedding models dynamically.
+List embedding models, check that a model is supported, and see its dimensions.
 
 ```bash
 # List all supported models for all providers
@@ -199,33 +200,31 @@ octocode models info openai:text-embedding-3-small
 octocode models info jina:jina-embeddings-v4
 
 # Validate model support and get dimensions
-octocode models info google:text-embedding-005
+octocode models info google:gemini-embedding-001
 ```
 
 **Output format:**
 - **Enumerated lists**: Models displayed with numbers and dimensions (e.g., "1. voyage-3.5 (1024d)")
 - **Model count headers**: Shows total number of models found per provider
 - **Dimension information**: Each model shows its embedding dimension
-- **Unified format**: Consistent output across all providers
 
 **Supported providers:**
 - `voyage` - Voyage AI models (voyage-code-3, voyage-3.5-lite, etc.)
 - `openai` - OpenAI embedding models (text-embedding-3-small, text-embedding-3-large, etc.)
 - `jina` - Jina AI models (jina-embeddings-v4, jina-clip-v2, etc.)
-- `google` - Google AI models (gemini-embedding-001, text-embedding-005, etc.)
+- `google` - Google AI models (gemini-embedding-2, gemini-embedding-001)
 - `octohub` - OctoHub models (dynamic discovery via API)
 - `openrouter` - OpenRouter models (dynamic discovery via API)
 - `local` - Any OpenAI-compatible embedding endpoint
-- `onnx` - Any HuggingFace repo with an `onnx/` export
-- `together` - Together AI models (intfloat/multilingual-e5-large-instruct, etc.)
+- `onnx` - Any HuggingFace repo with an `onnx/` export (requires the `fastembed` or `huggingface` feature)
 - `fastembed` - Local FastEmbed models (requires the `fastembed` feature, enabled in default builds)
 - `huggingface` - HuggingFace models (requires the `huggingface` feature, enabled in default builds)
 
 **Features:**
-- **Curated lists plus live lookup**: providers with a fixed catalog (Voyage, Jina, Google, OpenAI, Together, FastEmbed) are enumerated with dimensions; the rest resolve model names on demand
-- **Fail-fast validation**: Instantly verify if a model is supported
+- **Curated lists plus live lookup**: providers with a fixed catalog (Voyage, Jina, Google, OpenAI, FastEmbed) are listed with dimensions; the rest look up model names on demand
+- **Model check**: `models info` tells you whether a model is supported before you index with it
 - **Dimension detection**: Get exact embedding dimensions for each model
-- **Feature-gated**: Shows only available providers based on build features
+- **Feature-gated**: Shows only the providers compiled into your build
 
 ### `octocode diff`
 
@@ -308,7 +307,7 @@ octocode stats --format text
 
 ### `octocode commit`
 
-Generate intelligent commit messages with AI.
+Write a commit message from your staged changes with AI, then commit.
 
 ```bash
 # Basic usage - analyze staged changes
@@ -336,26 +335,26 @@ octocode commit --co-author "Alice <alice@example.com>" --co-author "Bob <bob@ex
 ```
 
 **How the message is produced:**
-- The model returns structured fields (type, scope, subject, effect, changes, breaking); octocode renders the text itself, so markup cannot leak in and the subject is capped at 72 characters
+- The model returns structured fields (type, scope, subject, effect, changes, breaking); octocode renders the text itself, so markup cannot leak in and the first line, `type(scope): subject`, is capped at 72 characters (the scope is dropped if it does not fit)
 - A second call audits the draft against the diff and lists every claim the diff does not support; the draft is rewritten without them, and the command fails rather than commit a message it could not verify
 - Large diffs are summarised chunk by chunk into a change list, then drafted and audited from that list
 
 **Pre-commit Integration:**
-- Automatically runs pre-commit hooks if available
+- Runs pre-commit hooks if `pre-commit` is installed and the repository has a config for it
 - Uses `--all-files` when `--all` flag is specified
 - Re-stages modified files after pre-commit runs
 - Generates AI commit message after pre-commit completes
 
 ### `octocode review`
 
-AI-powered code review for best practices.
+Review staged changes with AI for security, performance, maintainability and style issues.
 
 ```bash
 # Review staged changes
 git add .
 octocode review
 
-# Review all changes
+# Stage all changes (git add .) and review them
 octocode review --all
 
 # Focus on specific areas
@@ -363,7 +362,7 @@ octocode review --focus security
 octocode review --focus performance
 octocode review --focus maintainability
 
-# Filter by severity
+# Filter by severity (default: medium)
 octocode review --severity critical    # Only critical issues
 octocode review --severity high        # Critical and high issues
 octocode review --severity low         # All issues
@@ -374,17 +373,17 @@ octocode review --json                 # JSON output for tooling
 
 ### `octocode release`
 
-AI-powered release management with version calculation.
+Bump the version, update the changelog, commit and tag. The new version follows from your commit types; AI writes only the changelog headline. See the [Release Management Guide](RELEASE_MANAGEMENT.md).
 
 ```bash
 # Preview release (recommended first step)
 octocode release --dry-run
 
-# Create release with AI version calculation
+# Create release
 octocode release
 
 # Force specific version
-octocode release --force-version "2.0.0"
+octocode release --force-version "<version>"
 
 # Skip confirmation prompt
 octocode release --yes
@@ -426,14 +425,14 @@ octocode mcp --bind "127.0.0.1:8080" --path /path/to/project
 # Custom port: HTTP mode is selected by --bind; there is no --port flag
 octocode mcp --bind "127.0.0.1:3001" --path /path/to/project
 
-# Debug mode with enhanced logging
+# Write debug-level logs (read them with "octocode logs")
 octocode mcp --path /path/to/project --debug
 ```
 
 **Available MCP tools:**
 - `semantic_search` - Semantic code search (supports multi-query, all modes including commits)
 - `view_signatures` - View file signatures and code structure by glob patterns
-- `graphrag` - Always-on live file/symbol graph operations (search, get-node, get-relationships, find-path, overview); no index or LLM required
+- `graphrag` - Explore the live graph of files and symbols (search, get-node, get-relationships, find-path, overview); no index or LLM required
 - `structural_search` - AST-based structural code search using ast-grep patterns
 - `lsp_*` - LSP integration tools (when --with-lsp is used)
 
@@ -466,18 +465,21 @@ octocode mcp --auto --path /workspace
 - Every tool gains a required `project` argument (injected into the tool's
   schema and description only in this mode) that names the target repository,
   using the subdirectory name as the key.
-- Each repository is served by its own lazily-built handler with its own store
-  and background watcher/indexing threads, mapped to the same per-project
-  storage the single-repo `mcp` command uses. Idle handlers are reaped.
+- A repository opens on its first request and uses the same index as the
+  single-repo `mcp` command. After 30 minutes without requests it is closed,
+  and the next request opens it again.
+- Repositories are watched and re-indexed only when `index.mcp_index = true`.
+- LSP tools are not available when several repositories are served;
+  `--with-lsp` is ignored.
 
 ## Knowledge Graph Commands
 
 ### `octocode graphrag`
 
-Commands for the persisted GraphRAG database. Unlike the MCP `graphrag` tool's always-on live structural graph, this CLI requires `[graphrag].enabled = true` and a completed `octocode index` run.
+Explore the file graph saved with your index. These commands need `[graphrag].enabled = true` and a finished `octocode index` run. The MCP `graphrag` tool needs neither, because it builds its graph from current source.
 
 ```bash
-# Enable and build the optional persisted graph first
+# Turn on GraphRAG and build the graph first
 octocode config --graphrag-enabled true
 octocode index
 
@@ -543,7 +545,7 @@ octocode logs --errors-only
 # Show more/fewer lines
 octocode logs --lines 50
 
-# View logs for all projects
+# Show the log directory of the current project
 octocode logs --all
 ```
 
@@ -672,12 +674,13 @@ octocode help <command>
 
 ### Complete Reindex Workflow
 
+```bash
 # Clear old data and reindex
 octocode clear
 octocode index
 
-# Start MCP server
-octocode mcp --path . &
+# Start MCP server over HTTP in the background
+octocode mcp --path . --bind "127.0.0.1:8080" &
 ```
 
 ### Daily Development Workflow
@@ -692,21 +695,24 @@ octocode watch --quiet &
 # Search for relevant code
 octocode search "error handling patterns"
 
-# Commit with AI assistance
+# Review staged changes
 git add .
-octocode commit
-
-# Review changes
 octocode review --focus security
+
+# Commit with AI assistance
+octocode commit
 ```
 
 ### Documentation Generation
 
-# Generate comprehensive documentation
+```bash
+# Save signatures as an API reference
 octocode view "src/**/*.rs" --format md > docs/api-reference.md
+
+# Save a graph overview (enable GraphRAG and run "octocode index" first)
 octocode graphrag overview --format md > docs/architecture.md
 
-# Create project structure overview
+# Save the code that best matches a question
 octocode search "main components" --format md > docs/components.md
 ```
 

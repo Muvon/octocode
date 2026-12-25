@@ -44,6 +44,7 @@ The project uses several key dependencies:
 
 ## Project Structure
 
+```text
 octocode/
 ├── src/
 │   ├── main.rs              # CLI entry point and command dispatch
@@ -53,7 +54,7 @@ octocode/
 │   ├── embedding/           # Thin wrapper over octolib embedding providers
 │   ├── llm/                 # Thin wrapper over octolib LLM providers
 │   ├── indexer/             # Code indexing and parsing
-│   │   ├── languages/       # Language-specific parsers (one file per language)
+│   │   ├── languages/       # Language-specific parsers (one file per language, plus its tests)
 │   │   ├── graphrag/        # GraphRAG builder and AI relationship discovery
 │   │   └── commits/         # Git commit history indexing
 │   ├── mcp/                 # MCP server implementation
@@ -75,16 +76,17 @@ Add the tree-sitter grammar to `Cargo.toml`:
 
 ```toml
 [dependencies]
-tree-sitter-your-language = "0.x.x"
+tree-sitter-your-language = "<version>"
 ```
 
 ### 2. Language Implementation
 ```rust
 use tree_sitter::Node;
 
-use super::{deduplicate_symbols, extract_symbols_by_kinds, CallTarget, Language};
+use super::resolution_utils::FileRegistry;
+use super::{deduplicate_symbols, extract_identifiers_default, extract_symbol_by_kinds, Language};
 
-pub struct YourLanguage;
+pub struct YourLanguage {}
 
 impl Language for YourLanguage {
     fn name(&self) -> &'static str {
@@ -100,16 +102,27 @@ impl Language for YourLanguage {
     }
 
     fn extract_symbols(&self, node: Node, contents: &str) -> Vec<String> {
-        let mut symbols = extract_symbols_by_kinds(node, contents, self.get_meaningful_kinds());
+        let mut symbols = Vec::new();
+        if self.get_meaningful_kinds().contains(&node.kind()) {
+            symbols.extend(extract_symbol_by_kinds(node, contents, &["identifier"]));
+        }
         deduplicate_symbols(&mut symbols);
         symbols
+    }
+
+    fn extract_identifiers(&self, node: Node, contents: &str, symbols: &mut Vec<String>) {
+        extract_identifiers_default(node, contents, symbols, |kind, _| kind.contains("identifier"));
     }
 
     fn get_file_extensions(&self) -> Vec<&'static str> {
         vec!["yourext"]
     }
 
-    // implement the remaining `Language` trait methods
+    fn resolve_import(&self, _import_path: &str, _source_file: &str, _all_files: &FileRegistry) -> Option<String> {
+        None // Return the imported file's path once you support imports
+    }
+
+    // Override the default methods where the grammar needs it
 }
 ```
 
@@ -117,7 +130,12 @@ The full trait lives in `src/indexer/languages/mod.rs`; `Language` requires `Sen
 
 ### 3. Registration
 ```rust
-pub mod your_lang;
+// In src/indexer/languages/mod.rs:
+mod your_lang;
+#[cfg(test)]
+mod your_lang_test;
+
+pub use your_lang::YourLanguage;
 
 // In get_language():
 match name {
@@ -131,26 +149,25 @@ Language detection resolves through `crate::language::associated_language` first
 
 ### 4. Testing
 
-Tests live next to the implementation as a `#[cfg(test)] mod tests` block in the same file (e.g. `src/indexer/languages/your_lang.rs`), matching the rest of the crate.
+Tests live in a sibling file, `src/indexer/languages/your_lang_test.rs`, declared in `mod.rs` as shown above.
 
 ```rust
-#[cfg(test)]
-mod tests {
-    use super::*;
+use crate::indexer::languages::your_lang::YourLanguage;
+use crate::indexer::languages::Language;
 
-    #[test]
-    fn test_your_language_parsing() {
-        let source = "fn main() {}";
-        let language = YourLanguage {};
-        let mut parser = tree_sitter::Parser::new();
-        parser
-            .set_language(&language.get_ts_language())
-            .expect("loading grammar");
-        let tree = parser.parse(source, None).expect("parsing source");
+#[test]
+fn test_your_language_parsing() {
+    let source = "fn main() {}";
+    let language = YourLanguage {};
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&language.get_ts_language())
+        .expect("loading grammar");
+    let tree = parser.parse(source, None).expect("parsing source");
+    let function = tree.root_node().child(0).expect("function node");
 
-        let symbols = language.extract_symbols(tree.root_node(), source);
-        assert!(!symbols.is_empty());
-    }
+    let symbols = language.extract_symbols(function, source);
+    assert!(!symbols.is_empty());
 }
 ```
 
@@ -158,7 +175,7 @@ mod tests {
 
 Embedding providers live in the `octolib` crate, not here. To add one, implement it in `octolib` and re-export it from `src/embedding/mod.rs`. This repo only wraps octolib with retrying batch generation, mode-aware query embedding, and content hashing.
 
-Providers currently reachable through `octolib`: Voyage, Jina, Google, OpenAI, OctoHub, Together, FastEmbed, HuggingFace.
+Providers currently reachable through `octolib`: Voyage, Jina, Google, OpenAI, OpenRouter, OctoHub, FastEmbed, HuggingFace, ONNX, and any OpenAI-compatible endpoint (`local`).
 
 ### 1. Provider Implementation
 
@@ -166,7 +183,7 @@ Implement the provider inside `octolib` (its embedding module owns provider cons
 
 ### 2. Provider Availability
 
-Provider availability is gated by the `fastembed` and `huggingface` features declared in `Cargo.toml` and forwarded to `octolib`. A provider that is compiled out fails fast at construction rather than silently degrading.
+The FastEmbed and HuggingFace providers are gated by the `fastembed` and `huggingface` features declared in `Cargo.toml` and forwarded to `octolib`. ONNX needs either of the two. A provider that is compiled out fails fast at construction rather than silently degrading.
 
 ## Code Style and Guidelines
 
@@ -195,6 +212,7 @@ fn your_function() -> Result<String> {
 Use `tokio` for async operations:
 
 ```rust
+use anyhow::Result;
 use tokio::fs;
 
 async fn read_file(path: &str) -> Result<String> {
@@ -212,7 +230,7 @@ async fn read_file(path: &str) -> Result<String> {
 cargo test --no-default-features
 
 # Run specific test module
-cargo test --no-default-features test_rust_parser
+cargo test --no-default-features languages::rust_test
 
 # Run with output
 cargo test --no-default-features -- --nocapture
@@ -230,24 +248,22 @@ cargo clippy --all-features --all-targets -- -D warnings
 
 ### Writing Tests
 
+Put the tests for `foo.rs` in a sibling file `foo_tests.rs` and declare it with `#[cfg(test)] mod foo_tests;`. Language parsers use `foo_test.rs`.
+
 ```rust
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::TempDir;
+use tempfile::TempDir;
 
-    #[tokio::test]
-    async fn test_indexing_workflow() {
-        let temp_dir = TempDir::new().unwrap();
-        // Test implementation
-    }
+#[tokio::test]
+async fn test_indexing_workflow() {
+    let temp_dir = TempDir::new().unwrap();
+    // Test implementation
+}
 
-    #[test]
-    fn test_symbol_extraction() {
-        let source = "fn main() {}";
-        let symbols = extract_symbols(source);
-        assert_eq!(symbols.len(), 1);
-    }
+#[test]
+fn test_symbol_extraction() {
+    let source = "fn main() {}";
+    let symbols = extract_symbols(source);
+    assert_eq!(symbols.len(), 1);
 }
 ```
 
@@ -342,18 +358,17 @@ Brief description of the changes.
 
 We follow [Semantic Versioning](https://semver.org/):
 
-- **MAJOR**: Breaking changes
+- **MAJOR**: Breaking changes (while the major version is 0, they bump MINOR)
 - **MINOR**: New features (backward compatible)
 - **PATCH**: Bug fixes (backward compatible)
 
 ### Release Checklist
 
-1. Update version in `Cargo.toml`
-2. Update `CHANGELOG.md`
-3. Run full test suite
-4. Create release tag
-5. Build and test release binary
-6. Update documentation
+1. Update documentation
+2. Run full test suite
+3. Run `octocode release`. It updates the version in `Cargo.toml`, adds the entry to `CHANGELOG.md`, commits, and creates the release tag. See the [Release Management Guide](RELEASE_MANAGEMENT.md)
+4. Push the commit and the tag. The tag (a plain version number, no `v`) starts the workflow that builds the binaries, publishes the crate and creates the GitHub release
+5. Test the release binary
 
 ## Getting Help
 

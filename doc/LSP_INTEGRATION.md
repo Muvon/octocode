@@ -2,7 +2,7 @@
 
 ## Overview
 
-Octocode integrates with Language Server Protocol (LSP) to provide enhanced code navigation and analysis capabilities through the MCP server. This integration allows AI assistants to perform intelligent code operations like go-to-definition, hover information, find references, and code completion.
+Attach a language server to the MCP server, and your AI assistant can go to definitions, read hover information, find references, and complete code. It gets the same answers your editor gets through the Language Server Protocol (LSP).
 
 ## Quick Start
 
@@ -89,8 +89,10 @@ Navigate to the definition of a symbol.
 
 **Response:**
 ```
-Definition found at std/io.rs:1234:5
+Definition found at /path/to/rust/library/std/src/macros.rs:1234:5
 ```
+
+Files inside the project are shown with a relative path, other files with an absolute path.
 
 ### lsp_hover
 
@@ -229,9 +231,11 @@ Found 5 completion(s):
 5. vec_map (module) - A vector-based map implementation
 ```
 
+You get at most 10 completions, followed by the number of the rest.
+
 ## Symbol Resolution
 
-The LSP integration uses intelligent symbol resolution to find symbols on specified lines:
+You give a line and a symbol name, and Octocode finds the character position. It tries these steps in order and stops at the first match:
 
 ### Resolution Strategies
 
@@ -240,19 +244,19 @@ The LSP integration uses intelligent symbol resolution to find symbols on specif
 3. **Case-Insensitive Match**: Falls back to case-insensitive matching
 4. **Partial Identifier Matching**: Finds symbols within larger identifiers
 5. **Namespace Handling**: Handles qualified names like `std::vec::Vec`
-6. **Intelligent Fallback**: Uses first meaningful identifier if exact symbol not found
+6. **Fallback**: Uses the first identifier on the line if nothing matched, so check that the answer is about your symbol
 
 ### Examples
 
 **Line:** `let result = authenticate_user(username, password);`
 
 - Symbol `authenticate_user` → Found at position 14
-- Symbol `user` → Found within `authenticate_user` at position 14
+- Symbol `user` → Found within `authenticate_user` at position 27
 - Symbol `auth` → Found within `authenticate_user` at position 14
 
 **Line:** `use std::collections::HashMap;`
 
-- Symbol `HashMap` → Found at position 21
+- Symbol `HashMap` → Found at position 23
 - Symbol `std::collections::HashMap` → Found at position 5
 - Symbol `collections` → Found at position 10
 
@@ -262,21 +266,21 @@ The LSP integration uses intelligent symbol resolution to find symbols on specif
 
 1. **LSP Server Not Found**
    ```
-   Error: LSP server 'rust-analyzer' not found in PATH
+   LSP server is not initialized. The LSP server is starting in the background. Please wait a moment and try again.
    ```
-   **Solution**: Install the language server and ensure it's in your PATH
+   **Solution**: Wait a moment. If the message stays, the language server did not start: install it, ensure it's in your PATH, and restart the MCP server. `octocode logs` shows the reason, such as `Failed to start LSP server 'rust-analyzer'`
 
 2. **Symbol Not Found**
    ```
-   Symbol 'unknown_symbol' not found on line 15
+   Symbol 'unknown_symbol' not found on line 15 and no fallback position available
    ```
-   **Solution**: Verify the symbol exists on the specified line or use a more general symbol
+   **Solution**: The line has no identifier at all. Check the line number
 
 3. **File Not Opened**
    ```
-   File src/main.rs not found in document contents
+   File does not exist: src/main.rs
    ```
-   **Solution**: The LSP server automatically opens files on-demand
+   **Solution**: Use a path relative to the project directory. You don't need to open files first; Octocode does it on demand
 
 ### Debugging
 
@@ -286,7 +290,7 @@ Start the MCP server with debug logging:
 octocode mcp --path /path/to/project --with-lsp "rust-analyzer" --debug
 ```
 
-This provides detailed information about:
+The logs go to a file; read them with `octocode logs`. They cover:
 - LSP server startup and initialization
 - Symbol resolution attempts and fallbacks
 - File opening and content synchronization
@@ -296,14 +300,14 @@ This provides detailed information about:
 
 ### Custom LSP Server Commands
 
-You can use any LSP-compliant language server:
+You can use any LSP-compliant language server. Octocode splits the command at spaces and does not understand quotes, so a single argument cannot contain a space:
 
 ```bash
 # Custom command with arguments
 octocode mcp --path /path/to/project --with-lsp "custom-lsp --flag value"
 
-# Language server with specific configuration
-octocode mcp --path /path/to/project --with-lsp "pylsp -v --config-file .pylsp.json"
+# Language server with its own flags
+octocode mcp --path /path/to/project --with-lsp "pylsp -v --log-file /tmp/pylsp.log"
 ```
 
 ### Multiple Language Support
@@ -322,10 +326,9 @@ octocode mcp --path /path/to/python/project --with-lsp "pylsp" --bind "127.0.0.1
 
 For large projects:
 
-1. **Use project-specific LSP configuration**
-2. **Limit LSP server memory usage**
-3. **Configure appropriate timeouts**
-4. **Use incremental synchronization**
+1. **Use project-specific LSP configuration**, for example to exclude generated code
+2. **Limit LSP server memory usage** in the language server's own settings
+3. **Expect a slow start**: a request waits up to 30 seconds, or up to 300 seconds while the language server is still indexing. These limits are fixed
 
 ## Integration Examples
 
@@ -362,7 +365,7 @@ For large projects:
 
 ### With Other MCP Clients
 
-The LSP tools work with any MCP-compatible client. Configure the server endpoint and use the tools programmatically or through natural language interfaces.
+The LSP tools work with any MCP-compatible client. Give it the same command and arguments, then ask in plain language or call the tools directly.
 
 ## Best Practices
 
@@ -401,10 +404,9 @@ The LSP tools work with any MCP-compatible client. Configure the server endpoint
 
 ### Performance Issues
 
-1. **Large Projects**: Use project-specific ignore patterns
-2. **Slow Responses**: Increase timeout values or use faster hardware
+1. **Large Projects**: Set ignore patterns in the language server's configuration
+2. **Slow Responses**: Wait until the language server has finished indexing the project
 3. **Memory Usage**: Monitor LSP server memory consumption
-4. **Network Issues**: Ensure proper localhost connectivity
 
 ### Symbol Resolution Issues
 

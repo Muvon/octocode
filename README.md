@@ -157,7 +157,7 @@ To enable LSP tools, install a language server and add `--with-lsp` to the serve
 octocode mcp --path /path/to/your/project --with-lsp rust-analyzer
 ```
 
-By default, the MCP server uses the existing semantic index without updating it. Rerun `octocode index` after changes, or run `octocode watch` separately in the project directory. In-process indexing is available through `index.mcp_index = true`.
+By default, the MCP server reads the semantic index but does not update it. After changes, run `octocode index` again, or keep `octocode watch` running in the project directory. To let the server watch files and update the index itself, set `index.mcp_index = true`.
 
 See the [MCP integration guide](doc/MCP_INTEGRATION.md) for tool parameters, HTTP transport, and serving multiple repositories, and the [LSP guide](doc/LSP_INTEGRATION.md) for language server setup.
 
@@ -165,9 +165,9 @@ See the [MCP integration guide](doc/MCP_INTEGRATION.md) for tool parameters, HTT
 
 [OctoFS](https://github.com/Muvon/octofs) adds file reading and atomic editing tools to your assistant. Run both MCP servers against the same project directory.
 
-Octocode's `structural_search` returns source lines as `N:hh|content`, with the same line IDs used by OctoFS `view`. An agent can use these IDs directly in OctoFS `batch_edit`, without reading the same lines again to obtain edit targets. Exact-name lookups include complete definitions up to 32 lines; larger results identify omitted ranges for a targeted read.
+Octocode's `structural_search` returns source lines as `N:hh content`, where `N` is the line number and `hh` a short hash of the line. OctoFS `view` uses the same line IDs, so an agent can pass them straight to OctoFS `batch_edit` without reading the lines again. Exact-name lookups include complete definitions up to 32 lines; larger results identify omitted ranges for a targeted read.
 
-Each ID hashes the original line, including indentation. OctoFS checks IDs before applying edits and reports stale targets when the content no longer matches. Group known edits to a file into one atomic batch, then use the fresh IDs returned by the edit for follow-up changes. The `N:hh|` prefix is metadata, not part of the source code.
+Each ID hashes the original line, including indentation. OctoFS checks IDs before applying edits and reports stale targets when the content no longer matches. Group known edits to a file into one atomic batch, then use the fresh IDs returned by the edit for follow-up changes. The `N:hh ` prefix is not part of the source code.
 
 After [installing OctoFS](https://github.com/Muvon/octofs#installation), add it alongside the Octocode server configured above. Choose your client:
 
@@ -194,7 +194,7 @@ Indexed code   → Embeddings + BM25 → Hybrid search + reranking → CLI / MCP
 
 The live graph uses Tree-sitter to extract symbols and relationships from current source, without embeddings or an LLM. It remains available through MCP when `[graphrag].enabled = false`.
 
-Enabling indexed GraphRAG adds persisted file-level enrichment, including semantic file discovery and optional LLM descriptions and architectural relationships. The `octocode graphrag` CLI uses this persisted layer:
+If you enable GraphRAG, Octocode also saves a graph of your files with the index. You can then search files by meaning, and optionally have an LLM add file descriptions and architectural relationships. The `octocode graphrag` commands read this saved graph:
 
 ```bash
 octocode config --graphrag-enabled true
@@ -210,7 +210,7 @@ See the [architecture guide](doc/ARCHITECTURE.md) for module boundaries and stor
 |----------|------------|
 | Rust | `.rs` |
 | Python | `.py` |
-| TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx` |
+| TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.mjs`, `.jsx` |
 | Go | `.go` |
 | PHP | `.php` |
 | C / C++ | `.c`, `.cpp`, `.cc`, `.cxx`, `.c++`, `.h`, `.hpp`, `.hxx`, `.cppm`, `.ixx`, `.mxx`, `.ccm`, `.cxxm` |
